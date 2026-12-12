@@ -92,6 +92,9 @@ export function SettingsPanel({
       for (const log of state.workoutLogs) cloudDelete('workoutLogs', log.id)
       for (const weight of state.weights) cloudDelete('weights', weight.id)
       for (const message of state.chat) cloudDelete('chat', message.id)
+      // Removing the settings doc lets the live listener recreate defaults
+      // (reminders off) instead of resurrecting the old reminder config.
+      cloudDelete('settings', 'main')
     }
     resetData()
     setConfirming(false)
