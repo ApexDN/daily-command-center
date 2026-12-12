@@ -4,7 +4,13 @@ import { addDays } from 'date-fns'
 import { useAuthUser, signOutUser } from './hooks/useAuth'
 import { useLocalMode } from './hooks/useLocalMode'
 import { useMediaQuery } from './hooks/useMediaQuery'
-import { connectCloud, disconnectCloud } from './lib/cloud'
+import {
+  connectCloud,
+  disconnectCloud,
+  setStoredOwner,
+  storedOwner,
+  uploadLocalMissing,
+} from './lib/cloud'
 import { firebaseConfigured } from './lib/firebase'
 import { addMinutesIso, dateKey, nextSlot } from './lib/time'
 import type { Block, BlockDraft } from './lib/types'
@@ -45,6 +51,7 @@ export default function App() {
       if (connectedUid.current) {
         disconnectCloud()
         connectedUid.current = null
+        setStoredOwner(null)
         useStore.getState().resetData()
       }
       return
@@ -52,9 +59,25 @@ export default function App() {
     // Token refreshes re-emit the same user; only reconnect on a real change.
     if (connectedUid.current === uid) return
     connectedUid.current = uid
-    // Start from an empty store so another account's cached data can never
-    // leak in; the Firestore snapshots hydrate the real contents.
-    useStore.getState().resetData()
+
+    const owner = storedOwner()
+    if (owner && owner !== uid) {
+      // A different account previously owned this browser's cache: start
+      // empty so their data can never leak into this account.
+      useStore.getState().resetData()
+      setStoredOwner(uid)
+      return connectCloud(uid, email)
+    }
+    if (!owner) {
+      // First sign-in on this browser: rescue any local-mode data by
+      // uploading documents the cloud does not have yet, instead of wiping.
+      setStoredOwner(uid)
+      void uploadLocalMissing(uid, email).catch((error) => {
+        console.warn('[cloud] local data merge failed', error)
+      })
+    }
+    // Same owner (normal reload) or merge in flight: snapshots hydrate and
+    // merge by id, so persisted data stays visible without a wipe.
     return connectCloud(uid, email)
   }, [uid, email])
 

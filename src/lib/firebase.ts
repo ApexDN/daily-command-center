@@ -48,6 +48,7 @@ if (firebaseConfigured) {
 function tryPersistentFirestore(firebaseApp: FirebaseApp): Firestore {
   try {
     return initializeFirestore(firebaseApp, {
+      ignoreUndefinedProperties: true,
       localCache: persistentLocalCache({
         tabManager: persistentMultipleTabManager(),
       }),

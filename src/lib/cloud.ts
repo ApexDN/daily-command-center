@@ -1,12 +1,15 @@
 import {
   collection,
   doc,
+  getDoc,
+  getDocs,
   onSnapshot,
+  setDoc,
   type Unsubscribe,
 } from 'firebase/firestore'
 import { db } from './firebase'
 import { defaultSettings } from './settings'
-import { setActiveUid } from './sync'
+import { sanitizePayload, setActiveUid } from './sync'
 import type { ChatMessage, Settings } from './types'
 import { useStore } from '../store/store'
 import type { CollectionKey } from '../store/store'
@@ -23,6 +26,82 @@ const COLLECTIONS: CollectionKey[] = [
 ]
 
 let unsubs: Unsubscribe[] = []
+
+/**
+ * Which account the persisted local store belongs to. `null` means the data
+ * was created in local mode and has never been uploaded — on first sign-in
+ * it is merged into the cloud (missing docs only) instead of being wiped.
+ */
+export const OWNER_KEY = 'dcc-owner-uid'
+
+export function storedOwner(): string | null {
+  try {
+    return localStorage.getItem(OWNER_KEY)
+  } catch {
+    return null
+  }
+}
+
+export function setStoredOwner(uid: string | null): void {
+  try {
+    if (uid) localStorage.setItem(OWNER_KEY, uid)
+    else localStorage.removeItem(OWNER_KEY)
+  } catch {
+    // storage unavailable; cloud sync still works without ownership tracking
+  }
+}
+
+/**
+ * Uploads local documents that do not exist in the cloud yet. Cloud copies
+ * win on id collisions, so a stale local cache can never overwrite or
+ * resurrect server data — it only rescues never-synced local entries.
+ */
+export async function uploadLocalMissing(
+  uid: string,
+  email: string | null,
+): Promise<void> {
+  if (!db) return
+  setActiveUid(uid)
+  const state = useStore.getState()
+  const localByCollection: Record<string, unknown[]> = {
+    blocks: state.blocks,
+    todos: state.todos,
+    mealTemplates: state.mealTemplates,
+    mealLogs: state.mealLogs,
+    workoutTemplates: state.workoutTemplates,
+    workoutLogs: state.workoutLogs,
+    weights: state.weights,
+    chat: state.chat,
+  }
+
+  for (const name of COLLECTIONS) {
+    const cloudSnap = await getDocs(collection(db, 'users', uid, name))
+    const cloudIds = new Set(cloudSnap.docs.map((entry) => entry.id))
+    for (const row of localByCollection[name] ?? []) {
+      const record = row as { id?: string; date?: string }
+      const rowId = record.id ?? record.date
+      if (rowId && !cloudIds.has(rowId)) {
+        await setDoc(
+          doc(db, 'users', uid, name, rowId),
+          sanitizePayload(row) as Record<string, unknown>,
+        )
+      }
+    }
+  }
+
+  const settingsRef = doc(db, 'users', uid, 'settings', 'main')
+  const cloudSettings = await getDoc(settingsRef)
+  if (!cloudSettings.exists()) {
+    const settings: Settings = {
+      ...state.settings,
+      reminderEmail: state.settings.reminderEmail || email || '',
+    }
+    await setDoc(
+      settingsRef,
+      sanitizePayload(settings) as unknown as Record<string, unknown>,
+    )
+  }
+}
 
 /**
  * Subscribes every collection under `users/{uid}` and mirrors snapshots into

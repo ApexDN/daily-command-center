@@ -1,6 +1,7 @@
 import { format } from 'date-fns'
 import {
   Cloud,
+  CloudOff,
   Command,
   HardDrive,
   MessageSquare,
@@ -9,6 +10,7 @@ import {
   UserRound,
 } from 'lucide-react'
 import { useNow } from '../hooks/useNow'
+import { useStore } from '../store/store'
 import { cn } from '../lib/utils'
 import { IconButton } from './ui'
 
@@ -26,8 +28,10 @@ export function TopBar({
   mode: 'cloud' | 'local'
 }) {
   const now = new Date(useNow(15_000))
+  const syncError = useStore((state) => state.syncError)
   const initial = email?.trim().charAt(0).toUpperCase() || null
   const cloud = mode === 'cloud'
+  const syncFailed = cloud && Boolean(syncError)
 
   return (
     <header className="z-20 flex h-14 shrink-0 items-center gap-3 border-b border-edge/80 bg-obsidian/85 px-3 backdrop-blur sm:px-4 lg:px-5">
@@ -49,22 +53,28 @@ export function TopBar({
         <span
           className={cn(
             'hidden items-center gap-1.5 rounded-full border px-2 py-1 text-[9.5px] font-medium sm:flex',
-            cloud
-              ? 'border-ice/25 bg-ice/[0.06] text-ice'
-              : 'border-edge bg-navy/70 text-faint',
+            syncFailed
+              ? 'border-rose-400/40 bg-rose-400/[0.08] text-rose-300'
+              : cloud
+                ? 'border-ice/25 bg-ice/[0.06] text-ice'
+                : 'border-edge bg-navy/70 text-faint',
           )}
           title={
-            cloud
-              ? 'Syncing to your private Firestore'
-              : 'Saved in this browser only'
+            syncFailed
+              ? (syncError ?? undefined)
+              : cloud
+                ? 'Syncing to your private Firestore'
+                : 'Saved in this browser only — sign in to sync everywhere'
           }
         >
-          {cloud ? (
+          {syncFailed ? (
+            <CloudOff className="size-3" />
+          ) : cloud ? (
             <Cloud className="size-3" />
           ) : (
             <HardDrive className="size-3" />
           )}
-          {cloud ? 'Synced' : 'Local'}
+          {syncFailed ? 'Sync error' : cloud ? 'Synced' : 'Local'}
         </span>
 
         <div className="hidden items-center gap-2 rounded-lg border border-edge bg-navy/80 px-2.5 py-1.5 md:flex">

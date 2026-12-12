@@ -1,0 +1,66 @@
+/**
+ * Vercel function: same reminder engine as the GitHub Actions job, triggered
+ * by an external cron (every 5 minutes) because GitHub's schedule proved
+ * unreliable for this repository (zero scheduled runs).
+ *
+ * Auth: header `x-cron-secret` must match the CRON_SECRET env var.
+ * Env: FIREBASE_SERVICE_ACCOUNT, RESEND_API_KEY, CRON_SECRET,
+ *      optional REMINDER_FROM / APP_URL.
+ */
+import { cert, getApps, initializeApp } from 'firebase-admin/app'
+import { getAuth } from 'firebase-admin/auth'
+import { getFirestore } from 'firebase-admin/firestore'
+import { runReminders } from '../scripts/reminder-core.mjs'
+
+const APP_URL =
+  process.env.APP_URL || 'https://meraki-six-phi.vercel.app/'
+const FROM = process.env.REMINDER_FROM || 'Meraki <onboarding@resend.dev>'
+
+function admin() {
+  if (getApps().length === 0) {
+    const raw = process.env.FIREBASE_SERVICE_ACCOUNT
+    if (!raw) throw new Error('FIREBASE_SERVICE_ACCOUNT is not set')
+    const parsed = JSON.parse(raw)
+    if (typeof parsed.private_key === 'string') {
+      parsed.private_key = parsed.private_key.replace(/\\n/g, '\n')
+    }
+    initializeApp({ credential: cert(parsed) })
+  }
+  return { auth: getAuth(), db: getFirestore() }
+}
+
+async function sendEmail({ to, subject, html }) {
+  const key = process.env.RESEND_API_KEY || ''
+  if (!key) {
+    console.log(`[dry-run] would email ${to}: ${subject}`)
+    return false
+  }
+  const response = await fetch('https://api.resend.com/emails', {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${key}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ from: FROM, to: [to], subject, html }),
+  })
+  if (!response.ok) {
+    const body = await response.text()
+    throw new Error(`Resend ${response.status}: ${body}`)
+  }
+  return true
+}
+
+export default async function handler(req, res) {
+  const secret = req.headers['x-cron-secret']
+  if (!process.env.CRON_SECRET || secret !== process.env.CRON_SECRET) {
+    return res.status(401).json({ error: 'unauthorized' })
+  }
+  try {
+    const { auth, db } = admin()
+    const result = await runReminders({ auth, db, sendEmail, appUrl: APP_URL })
+    return res.status(200).json({ ok: true, ...result })
+  } catch (error) {
+    console.error('[reminders] failed', error)
+    return res.status(500).json({ error: 'reminder run failed' })
+  }
+}

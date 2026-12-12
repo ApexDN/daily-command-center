@@ -20,7 +20,13 @@ import {
   minutesOf,
 } from '../lib/time'
 import { defaultSettings } from '../lib/settings'
-import { cloudDelete, cloudWrite, logId, routineBlockId } from '../lib/sync'
+import {
+  cloudDelete,
+  cloudWrite,
+  logId,
+  routineBlockId,
+  setSyncErrorListener,
+} from '../lib/sync'
 import { uid } from '../lib/utils'
 
 const hhmm = (value: string): number => {
@@ -39,6 +45,7 @@ export type CollectionKey =
   | 'chat'
 
 interface StoreData {
+  syncError: string | null
   blocks: Block[]
   todos: Todo[]
   mealTemplates: MealTemplate[]
@@ -84,6 +91,7 @@ type Store = StoreData & Actions
 
 function emptyData(): StoreData {
   return {
+    syncError: null,
     blocks: [],
     todos: [],
     mealTemplates: [],
@@ -640,3 +648,7 @@ export const useStore = create<Store>()(
     },
   ),
 )
+
+setSyncErrorListener((message) => {
+  useStore.setState({ syncError: message })
+})
