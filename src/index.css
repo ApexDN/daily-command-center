@@ -140,6 +140,44 @@
   }
 }
 
+/* iPhone fit: notch safe areas, no tap-zoom, no sideways scroll. */
+html {
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  touch-action: manipulation;
+  overflow-x: hidden;
+}
+
+button,
+a,
+[role='button'],
+input,
+select,
+textarea,
+label {
+  touch-action: manipulation;
+}
+
+@media (max-width: 1023.5px) {
+  /* iOS Safari zooms focused fields under 16px — keep fields at 16px. */
+  input,
+  select,
+  textarea {
+    font-size: 16px !important;
+  }
+
+  .safe-top {
+    padding-top: env(safe-area-inset-top);
+  }
+
+  .safe-x {
+    padding-left: max(12px, env(safe-area-inset-left));
+    padding-right: max(12px, env(safe-area-inset-right));
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

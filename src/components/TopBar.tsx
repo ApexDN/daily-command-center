@@ -43,7 +43,7 @@ export function TopBar({
   const syncFailed = cloud && Boolean(syncError)
 
   return (
-    <header className="z-20 flex h-14 shrink-0 items-center gap-3 border-b border-edge/80 bg-obsidian/85 px-3 backdrop-blur sm:px-4 lg:px-5">
+    <header className="safe-top safe-x z-20 flex min-h-14 shrink-0 items-center gap-3 border-b border-edge/80 bg-obsidian/85 px-3 pb-1 pt-1 backdrop-blur sm:px-4 lg:px-5">
       <div className="flex items-center gap-3">
         <MerakiLogo className="h-6 w-auto text-ink sm:h-7" />
         <p className="hidden text-[9px] uppercase tracking-[0.18em] text-faint md:block">
@@ -94,7 +94,7 @@ export function TopBar({
           disabled={pastLen === 0}
           aria-label="Undo"
           title="Undo (Cmd+Z)"
-          className="disabled:pointer-events-none disabled:opacity-35"
+          className="max-sm:hidden disabled:pointer-events-none disabled:opacity-35"
         >
           <Undo2 className="size-3.5" />
         </IconButton>
@@ -103,7 +103,7 @@ export function TopBar({
           disabled={futureLen === 0}
           aria-label="Redo"
           title="Redo (Cmd+Shift+Z)"
-          className="disabled:pointer-events-none disabled:opacity-35"
+          className="max-sm:hidden disabled:pointer-events-none disabled:opacity-35"
         >
           <Redo2 className="size-3.5" />
         </IconButton>

@@ -380,7 +380,7 @@ export function Calendar({
     <Panel
       className={cn(
         'flex min-h-0 flex-col overflow-hidden',
-        isDesktop ? 'h-full' : 'h-[calc(100svh-14rem)] min-h-[380px]',
+        isDesktop ? 'h-full' : 'h-[calc(100dvh-14rem)] min-h-[380px]',
       )}
     >
       <div className="flex items-center gap-2.5 border-b border-edge/70 px-3 py-2.5">
