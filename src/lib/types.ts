@@ -113,6 +113,14 @@ export interface Settings {
 
 export type ChatRole = 'user' | 'assistant' | 'system'
 
+/** One notepad entry per calendar day (`id` === `date`, `yyyy-MM-dd`). */
+export interface DayNote {
+  id: string
+  date: string
+  text: string
+  updatedAt: string
+}
+
 export interface ChatMessage {
   id: string
   role: ChatRole

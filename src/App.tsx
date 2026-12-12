@@ -27,6 +27,7 @@ import { LockScreen } from './components/LockScreen'
 import { loadLock, lockIsEnabled } from './lib/lock'
 import { NowNextBanner } from './components/NowNextBanner'
 import { SettingsPanel } from './components/SettingsPanel'
+import { NotesPanel } from './components/NotesPanel'
 import { TaskPanel } from './components/TaskPanel'
 import { TopBar } from './components/TopBar'
 
@@ -232,6 +233,7 @@ export default function App() {
               onEditBlock={openEdit}
               onCreateOnDate={(date) => openNew(isoAt(parseISO(date), 9 * 60))}
             />
+          <NotesPanel previewDate={previewDate} />
           <MealPanel />
         </aside>
 
@@ -258,6 +260,7 @@ export default function App() {
               onEditBlock={openEdit}
               onCreateOnDate={(date) => openNew(isoAt(parseISO(date), 9 * 60))}
             />
+              <NotesPanel previewDate={previewDate} />
               <MealPanel />
             </div>
           ) : null}

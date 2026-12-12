@@ -160,6 +160,7 @@ export function SettingsPanel({
       workoutTemplates: state.workoutTemplates,
       workoutLogs: state.workoutLogs,
       weights: state.weights,
+      notes: state.notes,
       settings: state.settings,
     }
     const blob = new Blob([JSON.stringify(payload, null, 2)], {

@@ -5,6 +5,7 @@ import type {
   Block,
   BlockDraft,
   ChatMessage,
+  DayNote,
   MealLog,
   MealTemplate,
   Settings,
@@ -43,6 +44,7 @@ export type CollectionKey =
   | 'workoutLogs'
   | 'weights'
   | 'chat'
+  | 'notes'
 
 interface StoreData {
   syncError: string | null
@@ -54,6 +56,7 @@ interface StoreData {
   workoutLogs: WorkoutLog[]
   weights: WeightEntry[]
   chat: ChatMessage[]
+  notes: DayNote[]
   settings: Settings
 }
 
@@ -82,6 +85,7 @@ interface Actions {
   setSettings: (patch: Partial<Settings>) => void
   addChatMessage: (text: string) => void
   clearChat: () => void
+  setNote: (date: string, text: string) => void
   replaceCollection: (key: CollectionKey, rows: unknown[]) => void
   replaceSettings: (settings: Settings) => void
   resetData: () => void
@@ -103,6 +107,7 @@ function emptyData(): StoreData {
     workoutLogs: [],
     weights: [],
     chat: [],
+    notes: [],
     settings: defaultSettings(),
   }
 }
@@ -129,6 +134,7 @@ const HISTORY_COLLECTIONS: CollectionKey[] = [
   'workoutLogs',
   'weights',
   'chat',
+  'notes',
 ]
 
 function pickSnapshot(source: StoreData): StoreData {
@@ -142,6 +148,7 @@ function pickSnapshot(source: StoreData): StoreData {
     workoutLogs: source.workoutLogs,
     weights: source.weights,
     chat: source.chat,
+    notes: source.notes,
     settings: source.settings,
   }
 }
@@ -156,6 +163,7 @@ function sameSnapshot(a: StoreData, b: StoreData): boolean {
     a.workoutLogs === b.workoutLogs &&
     a.weights === b.weights &&
     a.chat === b.chat &&
+    a.notes === b.notes &&
     a.settings === b.settings
   )
 }
@@ -698,6 +706,28 @@ export const useStore = create<Store>()(
         set({ chat: [] })
       },
 
+      setNote: (date, text) => {
+        const existing = get().notes.find((note) => note.date === date)
+        if (!text.trim()) {
+          if (!existing) return
+          set({ notes: get().notes.filter((note) => note.date !== date) })
+          cloudDelete('notes', date)
+          return
+        }
+        const note: DayNote = {
+          id: date,
+          date,
+          text,
+          updatedAt: new Date().toISOString(),
+        }
+        set({
+          notes: existing
+            ? get().notes.map((entry) => (entry.date === date ? note : entry))
+            : [...get().notes, note],
+        })
+        cloudWrite('notes', date, note)
+      },
+
       replaceCollection: (key, rows) => {
         switch (key) {
           case 'blocks':
@@ -723,6 +753,9 @@ export const useStore = create<Store>()(
             break
           case 'chat':
             set({ chat: rows as ChatMessage[] })
+            break
+          case 'notes':
+            set({ notes: rows as DayNote[] })
             break
         }
       },
@@ -780,6 +813,7 @@ export const useStore = create<Store>()(
         workoutLogs: state.workoutLogs,
         weights: state.weights,
         chat: state.chat,
+        notes: state.notes,
         settings: state.settings,
       }),
     },

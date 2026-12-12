@@ -23,6 +23,7 @@ const COLLECTIONS: CollectionKey[] = [
   'workoutLogs',
   'weights',
   'chat',
+  'notes',
 ]
 
 let unsubs: Unsubscribe[] = []
@@ -72,6 +73,7 @@ export async function uploadLocalMissing(
     workoutLogs: state.workoutLogs,
     weights: state.weights,
     chat: state.chat,
+    notes: state.notes,
   }
 
   for (const name of COLLECTIONS) {
