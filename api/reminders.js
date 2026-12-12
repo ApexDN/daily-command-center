@@ -51,7 +51,17 @@ async function sendEmail({ to, subject, html }) {
 }
 
 export default async function handler(req, res) {
-  const secret = req.headers['x-cron-secret']
+  // Accept the secret as a header (Apps Script / cron services) or as a
+  // ?key= query param (UptimeRobot free monitors cannot send headers).
+  let queryKey = null
+  try {
+    queryKey = new URL(req.url, 'https://meraki-six-phi.vercel.app').searchParams.get(
+      'key',
+    )
+  } catch {
+    queryKey = null
+  }
+  const secret = req.headers['x-cron-secret'] || queryKey
   if (!process.env.CRON_SECRET || secret !== process.env.CRON_SECRET) {
     return res.status(401).json({ error: 'unauthorized' })
   }
