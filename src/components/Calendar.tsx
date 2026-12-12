@@ -29,6 +29,7 @@ interface CalendarProps {
   onEditBlock: (block: Block) => void
   onCreateAt: (start: string) => void
   onCreateNow: () => void
+  jumpRequest?: { date: string; nonce: number } | null
 }
 
 interface DragState {
@@ -87,7 +88,7 @@ function BlockChip({
       type="button"
       onPointerDown={(event) => onBeginDrag(event, block, 'move')}
       className={cn(
-        'group absolute z-10 touch-none select-none overflow-hidden rounded-md border border-l-2 px-1.5 py-1 text-left transition-[filter,box-shadow] hover:z-20 hover:brightness-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice/60',
+        'group absolute z-10 touch-none select-none overflow-hidden rounded-lg border border-l-[3px] px-2 py-1.5 shadow-sm shadow-black/20 text-left transition-[filter,box-shadow] hover:z-20 hover:brightness-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice/60',
         meta.block,
         done && 'opacity-40 saturate-50',
         active && 'z-30 shadow-lg shadow-black/40',
@@ -110,7 +111,7 @@ function BlockChip({
       </span>
       <span
         className={cn(
-          'mt-1 block text-[11px] font-medium leading-tight',
+          'mt-1 block text-[11.5px] font-semibold leading-tight',
           height > 52 ? 'line-clamp-3' : 'line-clamp-1',
           done && 'line-through',
         )}
@@ -230,6 +231,7 @@ export function Calendar({
   onEditBlock,
   onCreateAt,
   onCreateNow,
+  jumpRequest = null,
 }: CalendarProps) {
   const [view, setView] = useState<'day' | 'week'>('week')
   const [anchor, setAnchor] = useState<Date>(() => new Date())
@@ -248,6 +250,13 @@ export function Calendar({
   useEffect(() => {
     ensureDays(daysSig.split(','))
   }, [daysSig, ensureDays])
+
+  // Mini-calendar jumps: move the visible week/day to the requested date.
+  useEffect(() => {
+    if (jumpRequest) {
+      setAnchor(parseISO(jumpRequest.date))
+    }
+  }, [jumpRequest])
 
   const blocks = useMemo(() => {
     const keys = new Set(daysSig.split(','))
@@ -383,9 +392,12 @@ export function Calendar({
         isDesktop ? 'h-full' : 'h-[calc(100svh-14rem)] min-h-[380px]',
       )}
     >
-      <div className="flex items-center gap-2 border-b border-edge/70 px-3 py-2.5">
+      <div className="flex items-center gap-2.5 border-b border-edge/70 px-3 py-2.5">
+        <span className="shrink-0 rounded-md bg-cobalt px-1.5 py-1 text-[9px] font-bold uppercase tracking-[0.08em] text-white shadow-[0_0_14px_rgba(37,99,235,0.4)]">
+          {format(days[0], 'MMM')}
+        </span>
         <div className="min-w-0">
-          <p className="truncate text-[12.5px] font-medium text-ink">{label}</p>
+          <p className="truncate text-[14px] font-semibold text-ink">{label}</p>
           <p className="text-[9px] uppercase tracking-[0.16em] text-faint">
             {effectiveView === 'week' ? 'Week view' : 'Day view'}
           </p>

@@ -1,6 +1,5 @@
 import {
   Cloud,
-  Command,
   HardDrive,
   Laptop,
   LogIn,
@@ -11,6 +10,7 @@ import { useState } from 'react'
 import type { ReactNode } from 'react'
 import { firebaseConfigured } from '../lib/firebase'
 import { signInWithGoogle } from '../hooks/useAuth'
+import { MerakiLogo } from './Logo'
 import { Button } from './ui'
 
 export function AuthScreen({ onLocal }: { onLocal: () => void }) {
@@ -43,18 +43,11 @@ export function AuthScreen({ onLocal }: { onLocal: () => void }) {
       />
 
       <div className="relative w-full max-w-[420px] animate-rise">
-        <div className="mb-5 flex items-center justify-center gap-2.5">
-          <div className="grid size-10 place-items-center rounded-xl bg-cobalt/15 ring-1 ring-cobalt/40 shadow-glow-cobalt">
-            <Command className="size-5 text-ice" strokeWidth={2.2} />
-          </div>
-          <div className="leading-tight">
-            <p className="text-[13px] font-semibold tracking-[0.22em] text-ink">
-              MERAKI
-            </p>
-            <p className="text-[9px] uppercase tracking-[0.2em] text-faint">
-              Personal ops · midnight obsidian
-            </p>
-          </div>
+        <div className="mb-5 flex flex-col items-center gap-2">
+          <MerakiLogo className="h-8 w-auto text-ink" />
+          <p className="text-[9px] uppercase tracking-[0.2em] text-faint">
+            Personal ops · midnight obsidian
+          </p>
         </div>
 
         <div className="rounded-[18px] border border-edge bg-navy/90 p-5 shadow-2xl shadow-black/50 backdrop-blur">

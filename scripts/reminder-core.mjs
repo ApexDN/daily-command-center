@@ -37,68 +37,45 @@ function escapeHtml(value) {
     .replaceAll('"', '&quot;')
 }
 
-function shell({ kicker, heading, body }) {
+function shell(body) {
   return `
   <div style="background:#06080f;padding:28px 16px;font-family:ui-sans-serif,system-ui,-apple-system,'Segoe UI',sans-serif">
-    <div style="max-width:460px;margin:0 auto;background:#0d1322;border:1px solid #1e293b;border-radius:16px;overflow:hidden">
-      <div style="padding:18px 22px;border-bottom:1px solid #1e293b">
-        <p style="margin:0;font-size:11px;letter-spacing:.22em;color:#64748b;text-transform:uppercase">Meraki · ${escapeHtml(kicker)}</p>
-        <p style="margin:6px 0 0;font-size:20px;font-weight:600;color:#e2e8f0">${escapeHtml(heading)}</p>
-      </div>
-      <div style="padding:20px 22px">${body}</div>
-      <div style="padding:12px 22px;border-top:1px solid #1e293b;color:#475569;font-size:10px">
-        Sent by Meraki because email reminders are on in your Settings.
-      </div>
+    <div style="max-width:460px;margin:0 auto;background:#0d1322;border:1px solid #1e293b;border-radius:16px;padding:22px">
+      ${body}
     </div>
   </div>`
 }
 
-function timedBody({ title, meta, appUrl }) {
-  return `
-        <p style="margin:0 0 6px;font-size:16px;font-weight:600;color:#f1f5f9">${escapeHtml(title)}</p>
-        <p style="margin:0;font-size:13px;color:#94a3b8">${meta}</p>
-        <a href="${appUrl}" style="display:inline-block;margin-top:18px;padding:9px 14px;border-radius:9px;background:#2563eb;color:#fff;font-size:12px;text-decoration:none">Open Meraki</a>`
-}
-
-function blockEmail({ block, lead, timezone, appUrl }) {
-  const when = lead === 0 ? 'Starting now' : `In ${lead} minutes`
-  const time = timeFormatter(timezone).format(new Date(Date.parse(block.start)))
-  const meta =
-    `<span style="color:#38bdf8;font-family:ui-monospace,SFMono-Regular,Menlo,monospace">${time}</span>` +
-    ` · ${escapeHtml(block.category || 'block')} · ${escapeHtml(timezone)}`
+// Minimal by design: Meraki + title + time + category. Nothing else.
+function timedEmail({ title, time, category }) {
   return {
-    subject:
-      lead === 0
-        ? `Meraki · Starting now: ${block.title}`
-        : `Meraki · In ${lead} min: ${block.title}`,
-    html: shell({
-      kicker: 'Calendar',
-      heading: when,
-      body: timedBody({ title: block.title, meta, appUrl }),
-    }),
+    subject: `Meraki · ${title}`,
+    html: shell(`
+        <p style="margin:0;font-size:11px;letter-spacing:.22em;color:#64748b;text-transform:uppercase">Meraki</p>
+        <p style="margin:8px 0 0;font-size:18px;font-weight:600;color:#f1f5f9">${escapeHtml(title)}</p>
+        <p style="margin:6px 0 0;font-size:13px;color:#94a3b8"><span style="color:#38bdf8;font-family:ui-monospace,SFMono-Regular,Menlo,monospace">${time}</span> · ${escapeHtml(category)}</p>`),
   }
 }
 
-function taskEmail({ todo, block, lead, timezone, appUrl }) {
-  const when = lead === 0 ? 'Starting now' : `In ${lead} minutes`
+function blockEmail({ block, timezone }) {
   const time = timeFormatter(timezone).format(new Date(Date.parse(block.start)))
-  const meta =
-    `<span style="color:#38bdf8;font-family:ui-monospace,SFMono-Regular,Menlo,monospace">${time}</span>` +
-    ` · task · ${escapeHtml(timezone)}`
-  return {
-    subject:
-      lead === 0
-        ? `Meraki task · Starting now: ${todo.title}`
-        : `Meraki task · In ${lead} min: ${todo.title}`,
-    html: shell({
-      kicker: 'Task',
-      heading: when,
-      body: timedBody({ title: todo.title, meta, appUrl }),
-    }),
-  }
+  return timedEmail({
+    title: block.title,
+    time,
+    category: block.category || 'block',
+  })
 }
 
-function digestEmail({ titles, timezone, appUrl }) {
+function taskEmail({ todo, block, timezone }) {
+  const time = timeFormatter(timezone).format(new Date(Date.parse(block.start)))
+  return timedEmail({
+    title: todo.title,
+    time,
+    category: block.category || 'task',
+  })
+}
+
+function digestEmail({ titles }) {
   const items = titles
     .map(
       (title) =>
@@ -106,15 +83,11 @@ function digestEmail({ titles, timezone, appUrl }) {
     )
     .join('')
   return {
-    subject: `Meraki · Today's tasks (${titles.length})`,
-    html: shell({
-      kicker: 'Daily tasks',
-      heading: 'Open tasks with no scheduled time',
-      body: `
-        <ul style="margin:0;padding-left:18px">${items}</ul>
-        <p style="margin:14px 0 0;font-size:12px;color:#94a3b8">${escapeHtml(timezone)} — drag a task onto the calendar in Meraki to get per-task reminders at its start time.</p>
-        <a href="${appUrl}" style="display:inline-block;margin-top:14px;padding:9px 14px;border-radius:9px;background:#2563eb;color:#fff;font-size:12px;text-decoration:none">Open Meraki</a>`,
-    }),
+    subject: `Meraki · Today's tasks`,
+    html: shell(`
+        <p style="margin:0;font-size:11px;letter-spacing:.22em;color:#64748b;text-transform:uppercase">Meraki</p>
+        <p style="margin:8px 0 0;font-size:18px;font-weight:600;color:#f1f5f9">Today's tasks</p>
+        <ul style="margin:14px 0 0;padding-left:18px">${items}</ul>`),
   }
 }
 
@@ -214,7 +187,7 @@ export async function runReminders({ auth, db, sendEmail, appUrl }) {
       if (Number.isFinite(endMs) && endMs < nowMs - 60_000) continue
 
       for (const lead of dueLeads({ startMs, leads, nowMs })) {
-        const { subject, html } = blockEmail({ block, lead, timezone, appUrl })
+        const { subject, html } = blockEmail({ block, timezone })
         await deliver({
           uid: user.uid,
           dedupeId: `${blockDoc.id}_${lead}`,
@@ -246,7 +219,7 @@ export async function runReminders({ auth, db, sendEmail, appUrl }) {
       const startMs = Date.parse(block.start)
       if (!Number.isFinite(startMs)) continue
       for (const lead of dueLeads({ startMs, leads, nowMs })) {
-        const { subject, html } = taskEmail({ todo, block, lead, timezone, appUrl })
+        const { subject, html } = taskEmail({ todo, block, timezone })
         await deliver({
           uid: user.uid,
           dedupeId: `todo-${todoDoc.id}_${lead}`,
@@ -269,8 +242,6 @@ export async function runReminders({ auth, db, sendEmail, appUrl }) {
       if (hour === 8 && minute <= 14) {
         const { subject, html } = digestEmail({
           titles: unscheduledTitles,
-          timezone,
-          appUrl,
         })
         await deliver({
           uid: user.uid,
