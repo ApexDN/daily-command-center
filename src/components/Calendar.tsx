@@ -29,7 +29,6 @@ interface CalendarProps {
   onEditBlock: (block: Block) => void
   onCreateAt: (start: string) => void
   onCreateNow: () => void
-  jumpRequest?: { date: string; nonce: number } | null
 }
 
 interface DragState {
@@ -231,7 +230,6 @@ export function Calendar({
   onEditBlock,
   onCreateAt,
   onCreateNow,
-  jumpRequest = null,
 }: CalendarProps) {
   const [view, setView] = useState<'day' | 'week'>('week')
   const [anchor, setAnchor] = useState<Date>(() => new Date())
@@ -250,13 +248,6 @@ export function Calendar({
   useEffect(() => {
     ensureDays(daysSig.split(','))
   }, [daysSig, ensureDays])
-
-  // Mini-calendar jumps: move the visible week/day to the requested date.
-  useEffect(() => {
-    if (jumpRequest) {
-      setAnchor(parseISO(jumpRequest.date))
-    }
-  }, [jumpRequest])
 
   const blocks = useMemo(() => {
     const keys = new Set(daysSig.split(','))
@@ -389,7 +380,7 @@ export function Calendar({
     <Panel
       className={cn(
         'flex min-h-0 flex-col overflow-hidden',
-        isDesktop ? 'min-h-0 min-w-0 flex-1' : 'h-[calc(100svh-14rem)] min-h-[380px]',
+        isDesktop ? 'h-full' : 'h-[calc(100svh-14rem)] min-h-[380px]',
       )}
     >
       <div className="flex items-center gap-2.5 border-b border-edge/70 px-3 py-2.5">

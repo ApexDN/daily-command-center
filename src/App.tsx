@@ -11,7 +11,7 @@ import {
   uploadLocalMissing,
 } from './lib/cloud'
 import { firebaseConfigured } from './lib/firebase'
-import { addMinutesIso, dateKey, nextSlot, todayKey } from './lib/time'
+import { addMinutesIso, dateKey, nextSlot } from './lib/time'
 import type { Block, BlockDraft } from './lib/types'
 import { useStore } from './store/store'
 import { AuthScreen } from './components/AuthScreen'
@@ -22,11 +22,9 @@ import { GymCard } from './components/GymCard'
 import { MealPanel } from './components/MealPanel'
 import { MobileNav } from './components/MobileNav'
 import type { Tab } from './components/MobileNav'
-import { DaySelectedCard, MiniCalendar } from './components/MiniCalendar'
 import { MerakiLogo } from './components/Logo'
 import { NowNextBanner } from './components/NowNextBanner'
 import { SettingsPanel } from './components/SettingsPanel'
-import { Sidebar, type DesktopView } from './components/Sidebar'
 import { TaskPanel } from './components/TaskPanel'
 import { TopBar } from './components/TopBar'
 
@@ -35,12 +33,6 @@ export default function App() {
   const { local, enable, disable } = useLocalMode()
   const isDesktop = useMediaQuery('(min-width: 1024px)')
   const [tab, setTab] = useState<Tab>('today')
-  const [view, setView] = useState<DesktopView>('calendar')
-  const [selectedDay, setSelectedDay] = useState<string>(() => todayKey())
-  const [jumpRequest, setJumpRequest] = useState<{
-    date: string
-    nonce: number
-  } | null>(null)
   const [editor, setEditor] = useState<BlockDraft | null>(null)
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [chatOpen, setChatOpen] = useState(false)
@@ -153,107 +145,58 @@ export default function App() {
         }}
       />
 
-      <Sidebar
-        view={view}
-        onView={setView}
-        email={user?.email ?? null}
-        onOpenChat={() => setChatOpen(true)}
+      <TopBar
+        onNewBlock={() => openNew()}
         onOpenSettings={() => setSettingsOpen(true)}
-        onSignOut={handleSignOut}
+        onOpenChat={() => setChatOpen(true)}
+        email={user?.email ?? null}
+        mode={mode}
       />
+      <NowNextBanner />
 
-      <div className="flex min-w-0 flex-1 flex-col">
-        <TopBar
-          onNewBlock={() => openNew()}
-          onOpenSettings={() => setSettingsOpen(true)}
-          onOpenChat={() => setChatOpen(true)}
-          email={user?.email ?? null}
-          mode={mode}
-          crumb={view[0].toUpperCase() + view.slice(1)}
-        />
-        <NowNextBanner />
+      <main className="relative z-10 min-h-0 flex-1 px-3 pb-24 pt-3 lg:grid lg:grid-cols-[300px_minmax(0,1fr)_330px] lg:gap-3 lg:overflow-hidden lg:px-4 lg:pb-4 xl:grid-cols-[320px_minmax(0,1fr)_350px]">
+        <aside className="hidden min-h-0 flex-col gap-3 overflow-y-auto scroll-thin pr-0.5 lg:flex">
+          <TaskPanel />
+          <MealPanel />
+        </aside>
 
-        <main className="relative z-10 min-h-0 flex-1 px-3 pb-24 pt-3 lg:flex lg:min-h-0 lg:flex-col lg:overflow-hidden lg:px-4 lg:pb-4">
-          {/* Desktop views (sidebar switches these) */}
-          <div className="hidden min-h-0 flex-1 flex-col lg:flex">
-            <div
-              className={
-                view === 'calendar'
-                  ? 'grid min-h-0 flex-1 grid-cols-[300px_minmax(0,1fr)_320px] gap-3 xl:grid-cols-[320px_minmax(0,1fr)_340px]'
-                  : 'hidden'
-              }
-            >
-              <aside className="flex min-h-0 flex-col gap-3 overflow-y-auto scroll-thin pr-0.5">
-                <MiniCalendar
-                  selected={selectedDay}
-                  onSelect={(day) => {
-                    setSelectedDay(day)
-                    setJumpRequest({ date: day, nonce: Date.now() })
-                  }}
-                />
-                <DaySelectedCard day={selectedDay} />
-                <TaskPanel />
-                <MealPanel />
-              </aside>
+        <section className="hidden min-h-0 lg:block">
+          <Calendar
+            isDesktop={isDesktop}
+            onEditBlock={openEdit}
+            onCreateAt={(start) => openNew(start)}
+            onCreateNow={() => openNew()}
+          />
+        </section>
 
-              <section className="flex min-h-0 min-w-0">
-                <Calendar
-                  isDesktop={isDesktop}
-                  onEditBlock={openEdit}
-                  onCreateAt={(start) => openNew(start)}
-                  onCreateNow={() => openNew()}
-                  jumpRequest={jumpRequest}
-                />
-              </section>
+        <aside className="hidden min-h-0 flex-col gap-3 overflow-y-auto scroll-thin pr-0.5 lg:flex">
+          <GymCard />
+        </aside>
 
-              <aside className="flex min-h-0 flex-col gap-3 overflow-y-auto scroll-thin pr-0.5">
-                <GymCard />
-              </aside>
+        <div className="lg:hidden">
+          {tab === 'today' ? (
+            <div className="flex flex-col gap-3">
+              <TaskPanel />
+              <MealPanel />
             </div>
+          ) : null}
 
-            {view === 'tasks' ? (
-              <div className="mx-auto min-h-0 w-full max-w-2xl flex-1 overflow-y-auto scroll-thin">
-                <TaskPanel />
-              </div>
-            ) : null}
-            {view === 'meals' ? (
-              <div className="mx-auto min-h-0 w-full max-w-2xl flex-1 overflow-y-auto scroll-thin">
-                <MealPanel />
-              </div>
-            ) : null}
-            {view === 'gym' ? (
-              <div className="mx-auto min-h-0 w-full max-w-2xl flex-1 overflow-y-auto scroll-thin">
-                <GymCard />
-              </div>
-            ) : null}
-          </div>
+          {tab === 'calendar' ? (
+            <Calendar
+              isDesktop={false}
+              onEditBlock={openEdit}
+              onCreateAt={(start) => openNew(start)}
+              onCreateNow={() => openNew()}
+            />
+          ) : null}
 
-          {/* Mobile views (bottom nav switches these) */}
-          <div className="lg:hidden">
-            {tab === 'today' ? (
-              <div className="flex flex-col gap-3">
-                <TaskPanel />
-                <MealPanel />
-              </div>
-            ) : null}
+          {tab === 'gym' ? <GymCard /> : null}
 
-            {tab === 'calendar' ? (
-              <Calendar
-                isDesktop={false}
-                onEditBlock={openEdit}
-                onCreateAt={(start) => openNew(start)}
-                onCreateNow={() => openNew()}
-              />
-            ) : null}
+          {tab === 'meals' ? <MealPanel /> : null}
+        </div>
+      </main>
 
-            {tab === 'gym' ? <GymCard /> : null}
-
-            {tab === 'meals' ? <MealPanel /> : null}
-          </div>
-        </main>
-
-        <MobileNav tab={tab} onChange={setTab} />
-      </div>
+      <MobileNav tab={tab} onChange={setTab} />
 
       {editor ? (
         <BlockEditor

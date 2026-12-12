@@ -2,7 +2,6 @@ import { format } from 'date-fns'
 import {
   Cloud,
   CloudOff,
-  Command,
   HardDrive,
   MessageSquare,
   Plus,
@@ -11,6 +10,7 @@ import {
 } from 'lucide-react'
 import { useNow } from '../hooks/useNow'
 import { useStore } from '../store/store'
+import { MerakiLogo } from './Logo'
 import { cn } from '../lib/utils'
 import { IconButton } from './ui'
 
@@ -20,14 +20,12 @@ export function TopBar({
   onOpenChat,
   email,
   mode,
-  crumb,
 }: {
   onNewBlock: () => void
   onOpenSettings: () => void
   onOpenChat: () => void
   email: string | null
   mode: 'cloud' | 'local'
-  crumb?: string
 }) {
   const now = new Date(useNow(15_000))
   const syncError = useStore((state) => state.syncError)
@@ -37,24 +35,12 @@ export function TopBar({
 
   return (
     <header className="z-20 flex h-14 shrink-0 items-center gap-3 border-b border-edge/80 bg-obsidian/85 px-3 backdrop-blur sm:px-4 lg:px-5">
-      <div className="flex items-center gap-2.5 lg:hidden">
-        <div className="grid size-8 place-items-center rounded-lg bg-cobalt/15 ring-1 ring-cobalt/40 shadow-glow-cobalt">
-          <Command className="size-4 text-ice" strokeWidth={2.2} />
-        </div>
-        <div className="leading-tight">
-          <p className="text-[12px] font-semibold tracking-[0.2em] text-ink">
-            MERAKI
-          </p>
-          <p className="hidden text-[9px] uppercase tracking-[0.18em] text-faint sm:block">
-            Personal ops · midnight obsidian
-          </p>
-        </div>
+      <div className="flex items-center gap-3">
+        <MerakiLogo className="h-6 w-auto text-ink sm:h-7" />
+        <p className="hidden text-[9px] uppercase tracking-[0.18em] text-faint md:block">
+          Personal ops
+        </p>
       </div>
-      <p className="hidden text-[12px] text-faint lg:block">
-        Meraki
-        <span className="mx-1.5 text-edge">›</span>
-        <span className="font-medium text-ink">{crumb ?? 'Calendar'}</span>
-      </p>
 
       <div className="ml-auto flex items-center gap-2 sm:gap-3">
         <span
