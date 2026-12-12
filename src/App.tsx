@@ -173,13 +173,13 @@ export default function App() {
         />
         <NowNextBanner />
 
-        <main className="relative z-10 min-h-0 flex-1 px-3 pb-24 pt-3 lg:overflow-hidden lg:px-4 lg:pb-4">
+        <main className="relative z-10 min-h-0 flex-1 px-3 pb-24 pt-3 lg:flex lg:min-h-0 lg:flex-col lg:overflow-hidden lg:px-4 lg:pb-4">
           {/* Desktop views (sidebar switches these) */}
-          <div className="hidden h-full lg:block">
+          <div className="hidden min-h-0 flex-1 flex-col lg:flex">
             <div
               className={
                 view === 'calendar'
-                  ? 'grid h-full grid-cols-[300px_minmax(0,1fr)_320px] gap-3 xl:grid-cols-[320px_minmax(0,1fr)_340px]'
+                  ? 'grid min-h-0 flex-1 grid-cols-[300px_minmax(0,1fr)_320px] gap-3 xl:grid-cols-[320px_minmax(0,1fr)_340px]'
                   : 'hidden'
               }
             >
@@ -196,7 +196,7 @@ export default function App() {
                 <MealPanel />
               </aside>
 
-              <section className="min-h-0">
+              <section className="flex min-h-0 min-w-0">
                 <Calendar
                   isDesktop={isDesktop}
                   onEditBlock={openEdit}
@@ -212,17 +212,17 @@ export default function App() {
             </div>
 
             {view === 'tasks' ? (
-              <div className="mx-auto h-full w-full max-w-2xl overflow-y-auto scroll-thin">
+              <div className="mx-auto min-h-0 w-full max-w-2xl flex-1 overflow-y-auto scroll-thin">
                 <TaskPanel />
               </div>
             ) : null}
             {view === 'meals' ? (
-              <div className="mx-auto h-full w-full max-w-2xl overflow-y-auto scroll-thin">
+              <div className="mx-auto min-h-0 w-full max-w-2xl flex-1 overflow-y-auto scroll-thin">
                 <MealPanel />
               </div>
             ) : null}
             {view === 'gym' ? (
-              <div className="mx-auto h-full w-full max-w-2xl overflow-y-auto scroll-thin">
+              <div className="mx-auto min-h-0 w-full max-w-2xl flex-1 overflow-y-auto scroll-thin">
                 <GymCard />
               </div>
             ) : null}
