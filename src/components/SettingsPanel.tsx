@@ -3,15 +3,26 @@ import {
   Cloud,
   Download,
   HardDrive,
+  KeyRound,
+  Lock,
   LogIn,
   LogOut,
   Mail,
+  ScanFace,
   ShieldCheck,
   Trash2,
   X,
 } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { firebaseConfigured } from '../lib/firebase'
+import {
+  clearLock,
+  hashPin,
+  loadLock,
+  registerBiometric,
+  saveLock,
+  type LockConfig,
+} from '../lib/lock'
 import { todayKey } from '../lib/time'
 import { cloudDelete } from '../lib/sync'
 import { cn } from '../lib/utils'
@@ -26,18 +37,105 @@ export function SettingsPanel({
   mode,
   onSignOut,
   onConnect,
+  uid,
+  onLockNow,
 }: {
   onClose: () => void
   email: string | null
   mode: 'cloud' | 'local'
   onSignOut: () => void
   onConnect: () => void
+  uid?: string | null
+  onLockNow?: () => void
 }) {
   const settings = useStore((state) => state.settings)
   const setSettings = useStore((state) => state.setSettings)
   const resetData = useStore((state) => state.resetData)
   const [emailDraft, setEmailDraft] = useState(settings.reminderEmail)
   const [confirming, setConfirming] = useState(false)
+  const [lockCfg, setLockCfg] = useState<LockConfig | null>(() =>
+    uid ? loadLock(uid) : null,
+  )
+  const [pinDraft, setPinDraft] = useState('')
+  const [lockMsg, setLockMsg] = useState('')
+  const [lockBusy, setLockBusy] = useState(false)
+  const lockEnabled = Boolean(
+    lockCfg && (lockCfg.pin || lockCfg.credentials.length > 0),
+  )
+
+  const refreshLock = () => {
+    setLockCfg(uid ? loadLock(uid) : null)
+  }
+
+  const enableFaceId = async () => {
+    if (!uid) return
+    setLockBusy(true)
+    setLockMsg('')
+    try {
+      const credential = await registerBiometric(uid, 'This device')
+      const cfg: LockConfig = loadLock(uid) ?? {
+        uid,
+        credentials: [],
+        idleMinutes: 0,
+      }
+      cfg.credentials = [
+        ...cfg.credentials.filter((entry) => entry.id !== credential.id),
+        credential,
+      ]
+      saveLock(cfg)
+      refreshLock()
+      setLockMsg('Face ID enabled on this device.')
+    } catch (cause) {
+      setLockMsg(
+        cause instanceof Error ? cause.message : 'Face ID setup failed.',
+      )
+    } finally {
+      setLockBusy(false)
+    }
+  }
+
+  const enablePin = async () => {
+    if (!uid) return
+    if (!/^\d{6}$/.test(pinDraft)) {
+      setLockMsg('PIN must be exactly 6 digits.')
+      return
+    }
+    setLockBusy(true)
+    setLockMsg('')
+    try {
+      const cfg: LockConfig = loadLock(uid) ?? {
+        uid,
+        credentials: [],
+        idleMinutes: 0,
+      }
+      cfg.pin = await hashPin(pinDraft)
+      saveLock(cfg)
+      refreshLock()
+      setPinDraft('')
+      setLockMsg('PIN set. Meraki will lock when you reopen it.')
+    } finally {
+      setLockBusy(false)
+    }
+  }
+
+  const removeLock = () => {
+    clearLock()
+    refreshLock()
+    setPinDraft('')
+    setLockMsg('App lock removed from this device.')
+  }
+
+  const setIdleMinutes = (minutes: number) => {
+    if (!uid) return
+    const cfg: LockConfig = loadLock(uid) ?? {
+      uid,
+      credentials: [],
+      idleMinutes: minutes,
+    }
+    cfg.idleMinutes = minutes
+    saveLock(cfg)
+    refreshLock()
+  }
 
   useEffect(() => {
     setEmailDraft(settings.reminderEmail)
@@ -177,6 +275,99 @@ export function SettingsPanel({
                 <code className="text-ice">.env</code>, and rebuild. See{' '}
                 <code className="text-ice">SETUP.md</code>.
               </p>
+            ) : null}
+          </section>
+
+          <section>
+            <SectionLabel>App lock</SectionLabel>
+            <p className="mt-1.5 text-[10px] leading-relaxed text-faint">
+              {uid
+                ? 'Lock Meraki on this device with Face ID or a PIN. You stay signed in — the lock just guards casual access.'
+                : 'Sign in to enable Face ID / PIN lock on this device.'}
+            </p>
+            {uid ? (
+              <div className="mt-2.5 space-y-2.5">
+                <div className="flex flex-wrap items-center gap-2">
+                  <Button
+                    size="sm"
+                    variant={lockEnabled ? 'subtle' : 'primary'}
+                    onClick={() => void enableFaceId()}
+                    disabled={lockBusy}
+                  >
+                    <ScanFace className="size-3.5" />
+                    {lockCfg && lockCfg.credentials.length > 0
+                      ? 'Face ID on'
+                      : 'Enable Face ID'}
+                  </Button>
+                  {lockEnabled && onLockNow ? (
+                    <Button
+                      size="sm"
+                      variant="subtle"
+                      onClick={() => {
+                        onLockNow()
+                        onClose()
+                      }}
+                    >
+                      <Lock className="size-3.5" />
+                      Lock now
+                    </Button>
+                  ) : null}
+                  {lockEnabled ? (
+                    <Button size="sm" variant="ghost" onClick={removeLock}>
+                      Remove lock
+                    </Button>
+                  ) : null}
+                </div>
+
+                <div className="flex gap-2">
+                  <span className="grid size-8 shrink-0 place-items-center rounded-lg border border-edge bg-navy-elevated text-faint">
+                    <KeyRound className="size-3.5" />
+                  </span>
+                  <input
+                    type="password"
+                    inputMode="numeric"
+                    autoComplete="off"
+                    maxLength={6}
+                    value={pinDraft}
+                    onChange={(event) =>
+                      setPinDraft(event.target.value.replace(/\D/g, ''))
+                    }
+                    placeholder={lockCfg?.pin ? 'PIN set — enter new PIN' : 'New 6-digit PIN'}
+                    aria-label="New 6-digit PIN"
+                    className="min-w-0 flex-1 rounded-lg border border-edge bg-navy-elevated px-2.5 py-2 text-[12px] tracking-[0.3em] text-ink placeholder:text-faint focus:border-ice/50 focus:outline-none focus:ring-2 focus:ring-ice/10"
+                  />
+                  <Button
+                    size="sm"
+                    variant="subtle"
+                    onClick={() => void enablePin()}
+                    disabled={lockBusy || pinDraft.length === 0}
+                  >
+                    Set PIN
+                  </Button>
+                </div>
+
+                <label className="flex items-center gap-2 text-[11px] text-muted">
+                  Auto-lock after idle
+                  <select
+                    value={lockCfg?.idleMinutes ?? 0}
+                    onChange={(event) =>
+                      setIdleMinutes(Number(event.target.value))
+                    }
+                    className="rounded-lg border border-edge bg-navy-elevated px-2 py-1.5 text-[11px] text-ink focus:border-ice/50 focus:outline-none"
+                  >
+                    <option value={0}>Only when app opens</option>
+                    <option value={1}>1 minute</option>
+                    <option value={5}>5 minutes</option>
+                    <option value={15}>15 minutes</option>
+                  </select>
+                </label>
+
+                {lockMsg ? (
+                  <p className="text-[10.5px] leading-relaxed text-ice">
+                    {lockMsg}
+                  </p>
+                ) : null}
+              </div>
             ) : null}
           </section>
 

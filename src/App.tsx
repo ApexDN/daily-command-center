@@ -23,6 +23,8 @@ import { MealPanel } from './components/MealPanel'
 import { MobileNav } from './components/MobileNav'
 import type { Tab } from './components/MobileNav'
 import { MerakiLogo } from './components/Logo'
+import { LockScreen } from './components/LockScreen'
+import { loadLock, lockIsEnabled } from './lib/lock'
 import { NowNextBanner } from './components/NowNextBanner'
 import { SettingsPanel } from './components/SettingsPanel'
 import { TaskPanel } from './components/TaskPanel'
@@ -36,6 +38,7 @@ export default function App() {
   const [editor, setEditor] = useState<BlockDraft | null>(null)
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [chatOpen, setChatOpen] = useState(false)
+  const [locked, setLocked] = useState(false)
   const ensureDays = useStore((state) => state.ensureDays)
   const templateCount = useStore(
     (state) => state.mealTemplates.length + state.workoutTemplates.length,
@@ -79,6 +82,63 @@ export default function App() {
     // merge by id, so persisted data stays visible without a wipe.
     return connectCloud(uid, email)
   }, [uid, email])
+
+  // App lock: lock on open when this device has Face ID / PIN configured.
+  useEffect(() => {
+    if (uid && lockIsEnabled(uid)) {
+      setLocked(true)
+    } else {
+      setLocked(false)
+    }
+  }, [uid])
+
+  // Idle auto-lock (only when the user enabled a timeout in Settings).
+  useEffect(() => {
+    if (!uid || locked) return
+    const config = loadLock(uid)
+    if (!config || config.idleMinutes <= 0) return
+    if (!config.pin && config.credentials.length === 0) return
+    const idleMs = config.idleMinutes * 60_000
+    let timer = window.setTimeout(() => setLocked(true), idleMs)
+    const arm = () => {
+      window.clearTimeout(timer)
+      timer = window.setTimeout(() => setLocked(true), idleMs)
+    }
+    const events = ['pointerdown', 'keydown', 'touchstart'] as const
+    for (const name of events) window.addEventListener(name, arm, { passive: true })
+    return () => {
+      window.clearTimeout(timer)
+      for (const name of events) window.removeEventListener(name, arm)
+    }
+  }, [uid, locked])
+
+  // Undo / redo shortcuts. Cmd+N cannot be intercepted by web pages
+  // (the browser reserves it), so redo is Cmd+Shift+Z / Ctrl+Y.
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (!event.metaKey && !event.ctrlKey) return
+      const target = event.target as HTMLElement | null
+      const tag = target?.tagName
+      if (
+        tag === 'INPUT' ||
+        tag === 'TEXTAREA' ||
+        tag === 'SELECT' ||
+        target?.isContentEditable
+      ) {
+        return
+      }
+      const key = event.key.toLowerCase()
+      if (key === 'z' && !event.shiftKey) {
+        event.preventDefault()
+        useStore.getState().undo()
+      } else if ((key === 'z' && event.shiftKey) || key === 'y') {
+        event.preventDefault()
+        useStore.getState().redo()
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
 
   useEffect(() => {
     // Runs once for local data and again whenever cloud routines hydrate, so a
@@ -134,6 +194,12 @@ export default function App() {
     void signOutUser()
   }
 
+  if (user && locked && lockIsEnabled(user.uid)) {
+    return (
+      <LockScreen uid={user.uid} onUnlock={() => setLocked(false)} />
+    )
+  }
+
   return (
     <div className="relative flex min-h-svh flex-col lg:h-svh lg:overflow-hidden">
       <div
@@ -151,6 +217,9 @@ export default function App() {
         onOpenChat={() => setChatOpen(true)}
         email={user?.email ?? null}
         mode={mode}
+        onLock={
+          user && lockIsEnabled(user.uid) ? () => setLocked(true) : undefined
+        }
       />
       <NowNextBanner />
 
@@ -213,6 +282,8 @@ export default function App() {
           mode={mode}
           onSignOut={handleSignOut}
           onConnect={handleConnect}
+          uid={user?.uid ?? null}
+          onLockNow={() => setLocked(true)}
         />
       ) : null}
 

@@ -91,6 +91,17 @@ function digestEmail({ titles }) {
   }
 }
 
+function freeEmail({ nextBlock, timezone }) {
+  const time = timeFormatter(timezone).format(new Date(Date.parse(nextBlock.start)))
+  return {
+    subject: `Meraki · Free time`,
+    html: shell(`
+        <p style="margin:0;font-size:11px;letter-spacing:.22em;color:#64748b;text-transform:uppercase">Meraki</p>
+        <p style="margin:8px 0 0;font-size:18px;font-weight:600;color:#f1f5f9">You are free now</p>
+        <p style="margin:6px 0 0;font-size:13px;color:#94a3b8">Next: ${escapeHtml(nextBlock.title)} · <span style="color:#38bdf8;font-family:ui-monospace,SFMono-Regular,Menlo,monospace">${time}</span></p>`),
+  }
+}
+
 /** Leads whose send window includes `nowMs` for a block starting at `startMs`. */
 function dueLeads({ startMs, leads, nowMs }) {
   const due = []
@@ -169,6 +180,19 @@ export async function runReminders({ auth, db, sendEmail, appUrl }) {
     const today = keyOf.format(now)
     const tomorrow = keyOf.format(new Date(nowMs + 86_400_000))
 
+    const localParts = new Intl.DateTimeFormat('en-GB', {
+      timeZone: timezone,
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false,
+    }).formatToParts(now)
+    const localHour = Number(
+      localParts.find((part) => part.type === 'hour')?.value ?? -1,
+    )
+    const localMinute = Number(
+      localParts.find((part) => part.type === 'minute')?.value ?? 99,
+    )
+
     const blocksSnap = await userRef
       .collection('blocks')
       .where('date', 'in', [today, tomorrow])
@@ -191,6 +215,48 @@ export async function runReminders({ auth, db, sendEmail, appUrl }) {
         await deliver({
           uid: user.uid,
           dedupeId: `${blockDoc.id}_${lead}`,
+          email,
+          subject,
+          html,
+        })
+      }
+    }
+
+    // Free-time email: a block just ended (or it's morning before the
+    // first block) and the next block today is at least 15 minutes away.
+    // Sent once per gap, deduplicated by the next block's id.
+    const todayBlocks = blocksSnap.docs
+      .map((doc) => ({ id: doc.id, ...doc.data() }))
+      .filter(
+        (block) =>
+          block.date === today &&
+          block.start &&
+          block.status !== 'done' &&
+          block.status !== 'skipped',
+      )
+      .map((block) => ({
+        ...block,
+        startMs: Date.parse(block.start),
+        endMs: Date.parse(block.end),
+      }))
+      .filter((block) => Number.isFinite(block.startMs))
+      .sort((a, b) => a.startMs - b.startMs)
+    const runningNow = todayBlocks.some(
+      (block) => block.startMs <= nowMs && Number.isFinite(block.endMs) && block.endMs > nowMs,
+    )
+    const nextToday = todayBlocks.find((block) => block.startMs > nowMs)
+    if (nextToday && !runningNow && nextToday.startMs - nowMs >= 60_000) {
+      const prevEnded = [...todayBlocks]
+        .reverse()
+        .find((block) => Number.isFinite(block.endMs) && block.endMs <= nowMs)
+      const gapOk = prevEnded
+        ? nextToday.startMs - prevEnded.endMs >= 15 * 60_000
+        : localHour >= 8 && nextToday.startMs - nowMs >= 15 * 60_000
+      if (gapOk) {
+        const { subject, html } = freeEmail({ nextBlock: nextToday, timezone })
+        await deliver({
+          uid: user.uid,
+          dedupeId: `free_${nextToday.id}`,
           email,
           subject,
           html,
@@ -231,15 +297,7 @@ export async function runReminders({ auth, db, sendEmail, appUrl }) {
     }
 
     if (unscheduledTitles.length > 0) {
-      const parts = new Intl.DateTimeFormat('en-GB', {
-        timeZone: timezone,
-        hour: '2-digit',
-        minute: '2-digit',
-        hour12: false,
-      }).formatToParts(now)
-      const hour = Number(parts.find((part) => part.type === 'hour')?.value ?? -1)
-      const minute = Number(parts.find((part) => part.type === 'minute')?.value ?? 99)
-      if (hour === 8 && minute <= 14) {
+      if (localHour === 8 && localMinute <= 14) {
         const { subject, html } = digestEmail({
           titles: unscheduledTitles,
         })

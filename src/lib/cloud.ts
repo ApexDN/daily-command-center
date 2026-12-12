@@ -11,7 +11,7 @@ import { db } from './firebase'
 import { defaultSettings } from './settings'
 import { sanitizePayload, setActiveUid } from './sync'
 import type { ChatMessage, Settings } from './types'
-import { useStore } from '../store/store'
+import { useStore, withHistoryGuard } from '../store/store'
 import type { CollectionKey } from '../store/store'
 
 const COLLECTIONS: CollectionKey[] = [
@@ -128,7 +128,9 @@ export function connectCloud(uid: string, email: string | null): () => void {
               ),
             )
           }
-          useStore.getState().replaceCollection(name, rows)
+          withHistoryGuard(() => {
+            useStore.getState().replaceCollection(name, rows)
+          })
         },
         (error) => {
           console.warn(`[cloud] subscription ${name} failed`, error)
@@ -150,11 +152,15 @@ export function connectCloud(uid: string, email: string | null): () => void {
           if (!settings.reminderEmail && email) {
             settings.reminderEmail = email
           }
-          useStore.getState().replaceSettings(settings)
+          withHistoryGuard(() => {
+            useStore.getState().replaceSettings(settings)
+          })
         } else {
           const settings = defaultSettings(email ?? '')
-          useStore.getState().replaceSettings(settings)
-          useStore.getState().setSettings(settings)
+          withHistoryGuard(() => {
+            useStore.getState().replaceSettings(settings)
+            useStore.getState().setSettings(settings)
+          })
         }
       },
       (error) => {

@@ -85,9 +85,12 @@ interface Actions {
   replaceCollection: (key: CollectionKey, rows: unknown[]) => void
   replaceSettings: (settings: Settings) => void
   resetData: () => void
+  undo: () => void
+  redo: () => void
 }
 
-type Store = StoreData & Actions
+type Store = StoreData &
+  Actions & { past: StoreData[]; future: StoreData[] }
 
 function emptyData(): StoreData {
   return {
@@ -104,10 +107,98 @@ function emptyData(): StoreData {
   }
 }
 
+let historyGuard = false
+
+/** Runs `fn` without recording a history entry (hydration, undo, resets). */
+export function withHistoryGuard<T>(fn: () => T): T {
+  const previous = historyGuard
+  historyGuard = true
+  try {
+    return fn()
+  } finally {
+    historyGuard = previous
+  }
+}
+
+const HISTORY_COLLECTIONS: CollectionKey[] = [
+  'blocks',
+  'todos',
+  'mealTemplates',
+  'mealLogs',
+  'workoutTemplates',
+  'workoutLogs',
+  'weights',
+  'chat',
+]
+
+function pickSnapshot(source: StoreData): StoreData {
+  return {
+    syncError: null,
+    blocks: source.blocks,
+    todos: source.todos,
+    mealTemplates: source.mealTemplates,
+    mealLogs: source.mealLogs,
+    workoutTemplates: source.workoutTemplates,
+    workoutLogs: source.workoutLogs,
+    weights: source.weights,
+    chat: source.chat,
+    settings: source.settings,
+  }
+}
+
+function sameSnapshot(a: StoreData, b: StoreData): boolean {
+  return (
+    a.blocks === b.blocks &&
+    a.todos === b.todos &&
+    a.mealTemplates === b.mealTemplates &&
+    a.mealLogs === b.mealLogs &&
+    a.workoutTemplates === b.workoutTemplates &&
+    a.workoutLogs === b.workoutLogs &&
+    a.weights === b.weights &&
+    a.chat === b.chat &&
+    a.settings === b.settings
+  )
+}
+
+function rowId(row: unknown): string | undefined {
+  const record = row as { id?: string; date?: string }
+  return record.id ?? record.date
+}
+
+/** Writes the difference between two snapshots through to Firestore. */
+function syncDiff(from: StoreData, to: StoreData): void {
+  for (const key of HISTORY_COLLECTIONS) {
+    const fromMap = new Map<string, unknown>()
+    for (const row of from[key]) {
+      const id = rowId(row)
+      if (id) fromMap.set(id, row)
+    }
+    const toMap = new Map<string, unknown>()
+    for (const row of to[key]) {
+      const id = rowId(row)
+      if (id) toMap.set(id, row)
+    }
+    for (const [id, row] of toMap) {
+      const prev = fromMap.get(id)
+      if (!prev || JSON.stringify(prev) !== JSON.stringify(row)) {
+        cloudWrite(key, id, row as object)
+      }
+    }
+    for (const id of fromMap.keys()) {
+      if (!toMap.has(id)) cloudDelete(key, id)
+    }
+  }
+  if (JSON.stringify(from.settings) !== JSON.stringify(to.settings)) {
+    cloudWrite('settings', 'main', to.settings)
+  }
+}
+
 export const useStore = create<Store>()(
   persist(
     (set, get) => ({
       ...emptyData(),
+      past: [],
+      future: [],
 
       ensureDays: (days) => {
         const {
@@ -171,7 +262,9 @@ export const useStore = create<Store>()(
         }
 
         if (additions.length > 0) {
-          set({ blocks: [...blocks, ...additions] })
+          withHistoryGuard(() => {
+            set({ blocks: [...blocks, ...additions] })
+          })
           for (const block of additions) {
             cloudWrite('blocks', block.id, block)
           }
@@ -639,16 +732,72 @@ export const useStore = create<Store>()(
       },
 
       resetData: () => {
-        set(emptyData())
+        withHistoryGuard(() => {
+          set({ ...emptyData(), past: [], future: [] })
+        })
+      },
+
+      undo: () => {
+        const state = get()
+        const target = state.past[state.past.length - 1]
+        if (!target) return
+        const current = pickSnapshot(state)
+        withHistoryGuard(() => {
+          set({
+            ...target,
+            past: state.past.slice(0, -1),
+            future: [current, ...state.future].slice(0, 50),
+          })
+        })
+        syncDiff(current, target)
+      },
+
+      redo: () => {
+        const state = get()
+        const target = state.future[0]
+        if (!target) return
+        const current = pickSnapshot(state)
+        withHistoryGuard(() => {
+          set({
+            ...target,
+            past: [...state.past.slice(-49), current],
+            future: state.future.slice(1),
+          })
+        })
+        syncDiff(current, target)
       },
     }),
     {
       name: 'dcc-store-v2',
       version: 1,
+      partialize: (state): StoreData => ({
+        syncError: null,
+        blocks: state.blocks,
+        todos: state.todos,
+        mealTemplates: state.mealTemplates,
+        mealLogs: state.mealLogs,
+        workoutTemplates: state.workoutTemplates,
+        workoutLogs: state.workoutLogs,
+        weights: state.weights,
+        chat: state.chat,
+        settings: state.settings,
+      }),
     },
   ),
 )
 
 setSyncErrorListener((message) => {
   useStore.setState({ syncError: message })
+})
+
+// History: every user mutation pushes the previous data snapshot (capped).
+// Hydration, resets, undo/redo and routine materialization are guarded.
+useStore.subscribe((state, prev) => {
+  if (historyGuard) return
+  if (!sameSnapshot(state, prev)) {
+    useStore.setState({
+      past: [...prev.past.slice(-49), pickSnapshot(prev)],
+      future: [],
+    })
+  }
 })

@@ -3,9 +3,12 @@ import {
   Cloud,
   CloudOff,
   HardDrive,
+  Lock,
   MessageSquare,
   Plus,
+  Redo2,
   Settings,
+  Undo2,
   UserRound,
 } from 'lucide-react'
 import { useNow } from '../hooks/useNow'
@@ -20,15 +23,21 @@ export function TopBar({
   onOpenChat,
   email,
   mode,
+  onLock,
 }: {
   onNewBlock: () => void
   onOpenSettings: () => void
   onOpenChat: () => void
   email: string | null
   mode: 'cloud' | 'local'
+  onLock?: () => void
 }) {
   const now = new Date(useNow(15_000))
   const syncError = useStore((state) => state.syncError)
+  const pastLen = useStore((state) => state.past.length)
+  const futureLen = useStore((state) => state.future.length)
+  const undo = useStore((state) => state.undo)
+  const redo = useStore((state) => state.redo)
   const initial = email?.trim().charAt(0).toUpperCase() || null
   const cloud = mode === 'cloud'
   const syncFailed = cloud && Boolean(syncError)
@@ -79,6 +88,35 @@ export function TopBar({
             {format(now, 'HH:mm')}
           </span>
         </div>
+
+        <IconButton
+          onClick={undo}
+          disabled={pastLen === 0}
+          aria-label="Undo"
+          title="Undo (Cmd+Z)"
+          className="disabled:pointer-events-none disabled:opacity-35"
+        >
+          <Undo2 className="size-3.5" />
+        </IconButton>
+        <IconButton
+          onClick={redo}
+          disabled={futureLen === 0}
+          aria-label="Redo"
+          title="Redo (Cmd+Shift+Z)"
+          className="disabled:pointer-events-none disabled:opacity-35"
+        >
+          <Redo2 className="size-3.5" />
+        </IconButton>
+        {onLock ? (
+          <IconButton
+            onClick={onLock}
+            aria-label="Lock app"
+            title="Lock app"
+            className="border border-edge bg-navy/70 sm:size-8"
+          >
+            <Lock className="size-3.5" />
+          </IconButton>
+        ) : null}
 
         <IconButton
           onClick={onOpenChat}
