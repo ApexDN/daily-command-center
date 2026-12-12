@@ -1,0 +1,49 @@
+{
+  "name": "daily-command-center",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc -b && vite build",
+    "lint": "oxlint",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "@tailwindcss/vite": "^4.3.5",
+    "date-fns": "^4.4.0",
+    "lucide-react": "^1.91.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "tailwindcss": "^4.3.5",
+    "zustand": "^5.1.0"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.6",
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.0",
+    "oxlint": "^1.94.0",
+    "typescript": "~7.0.2",
+    "vite": "^8.4.0"
+  },
+  "description": "Midnight Obsidian daily command center: calendar, tasks, gym split, meals and a live focus timer.",
+  "homepage": "https://apexdn.github.io/daily-command-center",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ApexDN/daily-command-center.git"
+  },
+  "keywords": [
+    "react",
+    "typescript",
+    "tailwindcss",
+    "vite",
+    "dashboard",
+    "calendar",
+    "productivity",
+    "gym-tracker",
+    "local-first",
+    "dark-theme"
+  ],
+  "license": "MIT"
+}
