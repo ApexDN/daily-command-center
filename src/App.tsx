@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { addDays } from 'date-fns'
+import { addDays, parseISO } from 'date-fns'
 import { useAuthUser, signOutUser } from './hooks/useAuth'
 import { useLocalMode } from './hooks/useLocalMode'
 import { useMediaQuery } from './hooks/useMediaQuery'
@@ -11,7 +11,7 @@ import {
   uploadLocalMissing,
 } from './lib/cloud'
 import { firebaseConfigured } from './lib/firebase'
-import { addMinutesIso, dateKey, nextSlot } from './lib/time'
+import { addMinutesIso, dateKey, isoAt, nextSlot } from './lib/time'
 import type { Block, BlockDraft } from './lib/types'
 import { useStore } from './store/store'
 import { AuthScreen } from './components/AuthScreen'
@@ -35,6 +35,7 @@ export default function App() {
   const { local, enable, disable } = useLocalMode()
   const isDesktop = useMediaQuery('(min-width: 1024px)')
   const [tab, setTab] = useState<Tab>('today')
+  const [previewDate, setPreviewDate] = useState<string | null>(null)
   const [editor, setEditor] = useState<BlockDraft | null>(null)
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [chatOpen, setChatOpen] = useState(false)
@@ -225,7 +226,12 @@ export default function App() {
 
       <main className="safe-x relative z-10 min-h-0 flex-1 px-3 pb-24 pt-3 lg:grid lg:grid-cols-[300px_minmax(0,1fr)_330px] lg:gap-3 lg:overflow-hidden lg:px-4 lg:pb-4 xl:grid-cols-[320px_minmax(0,1fr)_350px]">
         <aside className="hidden min-h-0 flex-col gap-3 overflow-y-auto scroll-thin pr-0.5 lg:flex">
-          <TaskPanel />
+          <TaskPanel
+              previewDate={previewDate}
+              onPreviewDateChange={setPreviewDate}
+              onEditBlock={openEdit}
+              onCreateOnDate={(date) => openNew(isoAt(parseISO(date), 9 * 60))}
+            />
           <MealPanel />
         </aside>
 
@@ -235,6 +241,7 @@ export default function App() {
             onEditBlock={openEdit}
             onCreateAt={(start) => openNew(start)}
             onCreateNow={() => openNew()}
+            onSelectDay={setPreviewDate}
           />
         </section>
 
@@ -245,7 +252,12 @@ export default function App() {
         <div className="lg:hidden">
           {tab === 'today' ? (
             <div className="flex flex-col gap-3">
-              <TaskPanel />
+              <TaskPanel
+              previewDate={previewDate}
+              onPreviewDateChange={setPreviewDate}
+              onEditBlock={openEdit}
+              onCreateOnDate={(date) => openNew(isoAt(parseISO(date), 9 * 60))}
+            />
               <MealPanel />
             </div>
           ) : null}
@@ -256,6 +268,7 @@ export default function App() {
               onEditBlock={openEdit}
               onCreateAt={(start) => openNew(start)}
               onCreateNow={() => openNew()}
+            onSelectDay={setPreviewDate}
             />
           ) : null}
 

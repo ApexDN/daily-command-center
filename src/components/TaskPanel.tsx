@@ -1,6 +1,9 @@
+import { addDays, format, parseISO } from 'date-fns'
 import {
   CalendarPlus,
   Check,
+  ChevronLeft,
+  ChevronRight,
   GripVertical,
   ListTodo,
   Plus,
@@ -8,8 +11,9 @@ import {
 } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import type { FormEvent } from 'react'
-import { PRIORITY_META } from '../lib/theme'
-import type { Todo } from '../lib/types'
+import { CATEGORY_META, PRIORITY_META } from '../lib/theme'
+import { dateKey, formatRange } from '../lib/time'
+import type { Block, Todo } from '../lib/types'
 import { cn } from '../lib/utils'
 import { useStore } from '../store/store'
 import { EmptyHint, IconButton, Panel, PanelHeader } from './ui'
@@ -94,8 +98,55 @@ function TodoRow({ todo }: { todo: Todo }) {
   )
 }
 
-export function TaskPanel() {
+function BlockPreviewRow({
+  block,
+  onEdit,
+}: {
+  block: Block
+  onEdit?: (block: Block) => void
+}) {
+  const meta = CATEGORY_META[block.category]
+  const done = block.status === 'done'
+  return (
+    <button
+      type="button"
+      onClick={() => onEdit?.(block)}
+      className="group flex w-full items-center gap-2 rounded-lg border border-transparent px-2 py-2 text-left transition-colors hover:border-edge hover:bg-navy-elevated/60"
+    >
+      <span className={cn('size-2 shrink-0 rounded-full', meta.dot)} />
+      <span className="min-w-0 flex-1">
+        <span
+          className={cn(
+            'block truncate text-[12.5px] leading-snug',
+            done ? 'text-faint line-through' : 'text-ink/95',
+          )}
+        >
+          {block.title}
+        </span>
+        <span className="mt-0.5 block font-mono text-[9.5px] text-faint">
+          {formatRange(block.start, block.end)} · {meta.label}
+        </span>
+      </span>
+      <span className="shrink-0 text-[9.5px] text-faint opacity-0 transition-opacity group-hover:opacity-100">
+        Edit
+      </span>
+    </button>
+  )
+}
+
+export function TaskPanel({
+  previewDate,
+  onPreviewDateChange,
+  onEditBlock,
+  onCreateOnDate,
+}: {
+  previewDate?: string | null
+  onPreviewDateChange?: (date: string | null) => void
+  onEditBlock?: (block: Block) => void
+  onCreateOnDate?: (date: string) => void
+}) {
   const todos = useStore((state) => state.todos)
+  const blocks = useStore((state) => state.blocks)
   const addTodo = useStore((state) => state.addTodo)
   const [value, setValue] = useState('')
 
@@ -111,6 +162,41 @@ export function TaskPanel() {
       }),
     [todos],
   )
+
+  // Date preview: exact-day tasks + blocks only (read-only filter over the
+  // same data — nothing is created, moved or deleted by previewing).
+  const previewTodos = useMemo(() => {
+    if (!previewDate) return []
+    const byId = new Map(blocks.map((block) => [block.id, block]))
+    return todos
+      .filter((todo) => {
+        if (!todo.blockId) return false
+        return byId.get(todo.blockId)?.date === previewDate
+      })
+      .sort((a, b) => Number(Boolean(a.doneAt)) - Number(Boolean(b.doneAt)))
+  }, [blocks, todos, previewDate])
+
+  const previewBlocks = useMemo(() => {
+    if (!previewDate) return []
+    const linkedIds = new Set(
+      previewTodos.map((todo) => todo.blockId).filter(Boolean),
+    )
+    const linkedTodoIds = new Set(previewTodos.map((todo) => todo.id))
+    return blocks
+      .filter(
+        (block) =>
+          block.date === previewDate &&
+          block.status !== 'skipped' &&
+          !linkedIds.has(block.id) &&
+          !(block.todoId && linkedTodoIds.has(block.todoId)),
+      )
+      .sort((a, b) => a.start.localeCompare(b.start))
+  }, [blocks, previewDate, previewTodos])
+
+  const shiftPreviewDay = (delta: number) => {
+    const base = previewDate ? parseISO(previewDate) : new Date()
+    onPreviewDateChange?.(dateKey(addDays(base, delta)))
+  }
 
   const submit = (event: FormEvent) => {
     event.preventDefault()
@@ -150,8 +236,99 @@ export function TaskPanel() {
         Enter to add · drag onto the calendar to lock in a time
       </p>
 
+      <div className="mx-3 mt-2.5 flex items-center gap-1 rounded-lg border border-edge bg-navy-elevated/50 p-1.5">
+        <IconButton
+          onClick={() => shiftPreviewDay(-1)}
+          aria-label="Preview previous day"
+          title="Previous day"
+        >
+          <ChevronLeft className="size-3.5" />
+        </IconButton>
+        <input
+          type="date"
+          value={previewDate ?? ''}
+          onChange={(event) =>
+            onPreviewDateChange?.(event.target.value || null)
+          }
+          aria-label="Preview date"
+          className="min-w-0 flex-1 rounded-md border border-edge bg-navy px-2 py-1.5 text-[11.5px] text-ink focus:border-ice/50 focus:outline-none"
+        />
+        <IconButton
+          onClick={() => shiftPreviewDay(1)}
+          aria-label="Preview next day"
+          title="Next day"
+        >
+          <ChevronRight className="size-3.5" />
+        </IconButton>
+        <button
+          type="button"
+          onClick={() => onPreviewDateChange?.(null)}
+          aria-pressed={!previewDate}
+          className={cn(
+            'shrink-0 rounded-md px-2 py-1.5 text-[10.5px] font-medium transition-colors',
+            previewDate
+              ? 'text-faint hover:text-ink'
+              : 'bg-cobalt/20 text-ice shadow-[inset_0_0_0_1px_rgba(56,189,248,0.25)]',
+          )}
+        >
+          All
+        </button>
+      </div>
+      <p className="px-3 pt-1.5 text-[9.5px] text-faint">
+        {previewDate
+          ? `Showing only ${format(parseISO(previewDate), 'EEEE d MMM')} — tap any item to edit it.`
+          : 'Showing all tasks. Pick a date above to preview one exact day.'}
+      </p>
+
       <div className="max-h-[320px] overflow-y-auto scroll-thin px-1.5 py-1.5 lg:max-h-none">
-        {sorted.length === 0 ? (
+        {previewDate ? (
+          previewTodos.length === 0 && previewBlocks.length === 0 ? (
+            <div>
+              <EmptyHint>
+                Nothing scheduled on{' '}
+                {format(parseISO(previewDate), 'EEEE d MMM')} yet.
+              </EmptyHint>
+              {onCreateOnDate ? (
+                <div className="px-3 pb-2 text-center">
+                  <button
+                    type="button"
+                    onClick={() => onCreateOnDate(previewDate)}
+                    className="rounded-lg bg-cobalt px-3 py-1.5 text-[11px] font-medium text-white transition-colors hover:bg-[#2f6ff0]"
+                  >
+                    + Add block this day
+                  </button>
+                </div>
+              ) : null}
+            </div>
+          ) : (
+            <>
+              {previewTodos.length > 0 ? (
+                <>
+                  <p className="px-2 pb-1 pt-1 text-[9px] font-semibold uppercase tracking-[0.18em] text-faint">
+                    Tasks that day
+                  </p>
+                  {previewTodos.map((todo) => (
+                    <TodoRow key={todo.id} todo={todo} />
+                  ))}
+                </>
+              ) : null}
+              {previewBlocks.length > 0 ? (
+                <>
+                  <p className="px-2 pb-1 pt-2 text-[9px] font-semibold uppercase tracking-[0.18em] text-faint">
+                    Blocks that day
+                  </p>
+                  {previewBlocks.map((block) => (
+                    <BlockPreviewRow
+                      key={block.id}
+                      block={block}
+                      onEdit={onEditBlock}
+                    />
+                  ))}
+                </>
+              ) : null}
+            </>
+          )
+        ) : sorted.length === 0 ? (
           <EmptyHint>No tasks yet. Capture the first thing on your mind.</EmptyHint>
         ) : (
           sorted.map((todo) => <TodoRow key={todo.id} todo={todo} />)

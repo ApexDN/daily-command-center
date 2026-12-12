@@ -29,6 +29,7 @@ interface CalendarProps {
   onEditBlock: (block: Block) => void
   onCreateAt: (start: string) => void
   onCreateNow: () => void
+  onSelectDay?: (date: string) => void
 }
 
 interface DragState {
@@ -230,6 +231,7 @@ export function Calendar({
   onEditBlock,
   onCreateAt,
   onCreateNow,
+  onSelectDay,
 }: CalendarProps) {
   const [view, setView] = useState<'day' | 'week'>('week')
   const [anchor, setAnchor] = useState<Date>(() => new Date())
@@ -452,6 +454,7 @@ export function Calendar({
                   if (effectiveView === 'week') {
                     setAnchor(day)
                     setView('day')
+                    onSelectDay?.(dateKey(day))
                   }
                 }}
                 disabled={effectiveView !== 'week'}
