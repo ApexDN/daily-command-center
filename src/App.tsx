@@ -1,11 +1,12 @@
 import { Command } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
+import { addDays } from 'date-fns'
 import { useAuthUser, signOutUser } from './hooks/useAuth'
 import { useLocalMode } from './hooks/useLocalMode'
 import { useMediaQuery } from './hooks/useMediaQuery'
 import { connectCloud, disconnectCloud } from './lib/cloud'
 import { firebaseConfigured } from './lib/firebase'
-import { addMinutesIso, nextSlot } from './lib/time'
+import { addMinutesIso, dateKey, nextSlot } from './lib/time'
 import type { Block, BlockDraft } from './lib/types'
 import { useStore } from './store/store'
 import { AuthScreen } from './components/AuthScreen'
@@ -31,6 +32,9 @@ export default function App() {
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [chatOpen, setChatOpen] = useState(false)
   const ensureDays = useStore((state) => state.ensureDays)
+  const templateCount = useStore(
+    (state) => state.mealTemplates.length + state.workoutTemplates.length,
+  )
   const connectedUid = useRef<string | null>(null)
 
   const uid = user?.uid ?? null
@@ -55,12 +59,15 @@ export default function App() {
   }, [uid, email])
 
   useEffect(() => {
-    const now = new Date()
-    const year = now.getFullYear()
-    const month = String(now.getMonth() + 1).padStart(2, '0')
-    const day = String(now.getDate()).padStart(2, '0')
-    ensureDays([`${year}-${month}-${day}`])
-  }, [ensureDays])
+    // Runs once for local data and again whenever cloud routines hydrate, so a
+    // fresh day still gets its meal/gym blocks on another device.
+    const today = new Date()
+    ensureDays(
+      Array.from({ length: 7 }, (_, index) =>
+        dateKey(addDays(today, index)),
+      ),
+    )
+  }, [ensureDays, templateCount])
 
   const openNew = (start?: string) => {
     const startIso = start ?? nextSlot(new Date())
