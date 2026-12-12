@@ -1,68 +1,116 @@
-# Command Center
+# Meraki
 
-A dark, local-first daily command center that keeps the calendar, tasks, gym split and meals on one screen — with a live **Now & Next** strip that tells you exactly what to do next.
+Meraki is a dark, local-first daily command center that keeps the calendar, tasks, gym
+split and meals on one screen — with a live **Now & Next** strip that tells you
+exactly what to do next.
 
-Built with the **Midnight Obsidian** palette: pure black `#06080F`, deep navy `#0D1322`, cobalt `#2563EB` and ice `#38BDF8`.
+Built with the **Midnight Obsidian** palette: near-black `#06080F`, deep navy
+`#0D1322`, cobalt `#2563EB` and ice `#38BDF8`.
 
 ![stack](https://img.shields.io/badge/React-19-0b1120?style=flat-square&logo=react)
 ![stack](https://img.shields.io/badge/TypeScript-7-0b1120?style=flat-square&logo=typescript)
 ![stack](https://img.shields.io/badge/Tailwind-4-0b1120?style=flat-square&logo=tailwindcss)
+![stack](https://img.shields.io/badge/Firebase-Firestore-0b1120?style=flat-square&logo=firebase)
 ![stack](https://img.shields.io/badge/Vite-8-0b1120?style=flat-square&logo=vite)
 
 ## What it does
 
-- **Now & Next banner** — live countdown for the running block, progress hairline, and what comes after.
-- **Day / week calendar** — custom hour grid with 15-minute snapping, drag to move, bottom-edge resize, click an empty slot to create.
-- **Drag-to-schedule tasks** — drag a to-do onto any slot; the task stays linked to the block. Unschedule and it returns to the list.
-- **One-tap to-do list** — priorities, estimates, auto-schedule to the next free hour, completed state.
-- **Gym split tracker** — 5-day Push/Pull/Legs/Upper/Lower templates, per-set check-offs, 90-second rest timer with a Web Audio chime that keeps time across tab switches, body-weight log.
-- **Meal checklist** — four reusable meals with protein/calorie roll-up and a progress meter.
-- **Mobile layout** — bottom tab bar (Today / Calendar / Gym / Meals); the desktop three-rail layout collapses cleanly.
-- **Local-first persistence** — state is saved to `localStorage`, so it works offline and survives reloads with no backend.
+- **Empty first run.** No demo blocks, meals or fake weights. Sign in and your
+  workspace is blank until you add something.
+- **Cloud sync + offline cache.** Google sign-in, Firestore realtime listeners,
+  IndexedDB persistence. Add a block on your phone, see it on the laptop.
+- **Now & Next banner.** Live countdown for the running block, progress hairline,
+  and what comes next.
+- **Day / week calendar.** Custom hour grid, 15-minute snapping, drag to move,
+  bottom-edge resize, click an empty slot to create, edit/delete modal.
+- **Drag-to-schedule tasks.** Drag a to-do onto a slot; it stays linked. Complete
+  it from either side. Auto-schedule to the next free 30-minute gap.
+- **Gym split builder + tracker.** Add training days (weekday, time, exercises,
+  sets/reps). Per-set check-offs, body-weight log, and a 90-second rest timer
+  with a Web Audio chime that survives tab switches.
+- **Meal builder + macros.** Add meals with time, kcal and protein; check them
+  off as you eat and macros roll up. Meals become calendar blocks automatically.
+- **AI chat shell.** A real drawer with persisted messages, deliberately **not**
+  connected to a model yet — no fake replies, no preloaded transcript.
+- **Email reminders.** A scheduled job warns you 10 minutes before and at the
+  start of each block, sent to your inbox via Resend.
+- **Mobile layout.** Bottom tab bar (Today / Calendar / Gym / Meals); the desktop
+  three-rail layout collapses cleanly. Installable-friendly viewport metadata.
 
-## Status
+## Stack
 
-This is the first milestone. Working today:
+React 19 · TypeScript · Vite · Tailwind CSS v4 (CSS-first `@theme`) ·
+Zustand persist · Firebase Auth + Firestore · date-fns · lucide-react.
 
-- Calendar, tasks, meals, gym tracking, rest timer, Now & Next countdown.
-- Routine materialization: gym blocks (Mon–Fri) and meal blocks are created for each visible day, idempotently.
-- Optimistic local persistence.
-
-Next milestones:
-
-1. Supabase auth + Postgres sync across phone and laptop (RLS on every table).
-2. Notification + chime 10 minutes before and at the start of every block.
-3. `Ctrl/⌘ + K` quick capture (`"Call A tomorrow 5pm"`), missed-block rescheduler.
-4. 90-day consistency heatmap, PWA install, Vercel deploy.
-
-## Run locally
+## Quick start
 
 ```bash
 npm install
 npm run dev
 ```
 
-Build and preview:
+Runs immediately in **local mode** (browser storage). To enable Google sign-in
+and cross-device sync, follow **[SETUP.md](./SETUP.md)** — create a Firebase
+project, paste the six `VITE_FIREBASE_*` values into `.env.local`, publish the
+rules in `firestore.rules`, and rebuild.
 
-```bash
-npm run build
-npm run preview
-```
+### Deploy
+
+- **GitHub Pages:** automatic on every push to `main` via
+  `.github/workflows/deploy.yml`. Add the `VITE_FIREBASE_*` values as repository
+  **Actions variables**.
+- **Vercel:** import the repo, framework **Vite**, output `dist`, add the same
+  env vars. No server needed.
+- **Email reminders:** `.github/workflows/reminders.yml` runs every 5 minutes
+  using `scripts/send-reminders.mjs`; add the three Actions secrets described in
+  SETUP.md.
 
 ## Data
 
-Everything lives under the `dcc-store-v1` key in `localStorage`. To reset the demo data, open devtools → Application → Local Storage → delete that key and reload. The first load seeds the current day with sample project blocks, five tasks, four meals and a 5-day gym split.
-
-## Layout
+Cloud mode stores everything under the signed-in account:
 
 ```
-src/
-  components/   banner, calendar, task + meal panels, gym card, rest timer, editor, nav
-  hooks/        useNow (scoped ticking), useMediaQuery
-  lib/          time math, overlap layout, category theme, Web Audio chime
-  store/        zustand + persist store (blocks, todos, meals, workouts, weights)
+users/{uid}
+  blocks/{blockId}            date, title, category, start, end, status, origin?
+  todos/{todoId}              title, priority, estimateMin, blockId?, doneAt?
+  mealTemplates/{id}          name, time, calories, protein, items
+  mealLogs/{templateId_date}  templateId, date          ← deterministic id
+  workoutTemplates/{id}       splitName, weekday, start, durationMin, exercises[]
+  workoutLogs/{templateId_date} templateId, date, doneSets[]
+  weights/{date}              kg                        ← deterministic id
+  settings/main               reminderEmail, leads, timezone, deletedRoutineKeys
+  chat/{messageId}            role, text, createdAt
+  reminderSends/{blockId_lead} bookkeeping for the email job
 ```
 
-## Deploy
+Routine blocks get deterministic ids (`meal_<id>_<date>`,
+`gym_<id>_<date>`), so two devices materializing the same day cannot duplicate
+them. Firestore rules in [`firestore.rules`](./firestore.rules) scope every path
+to `request.auth.uid`.
 
-GitHub Pages deploys automatically on every push to `main` via `.github/workflows/deploy.yml`. Vercel also works with zero config — import the repo, framework preset **Vite**, build `npm run build`, output `dist`.
+Local mode stores the same shape under `dcc-store-v2` in `localStorage`.
+
+## Commands
+
+```bash
+npm run dev        # vite dev server
+npm run build      # tsc -b && vite build
+npm run preview    # serve dist
+npm run lint       # oxlint
+```
+
+## Status and next steps
+
+Shipped: empty-first-run UI, Google auth gate, Firestore sync + offline cache,
+meal/gym builders, email reminder job, chat shell, Pages deploy.
+
+Next:
+
+1. Wire the chat to a model through a serverless function (key stays server-side).
+2. Web Push/FCM for reminders that don't depend on email.
+3. 90-day consistency heatmap from `dailyStats` rollups.
+4. Import the exported JSON back into a cloud account.
+
+## License
+
+MIT

@@ -1,0 +1,159 @@
+# Meraki setup
+
+The app runs immediately in **local mode** (browser storage, zero config). To
+turn on real sync, email reminders and the AI chat backend later, follow the
+steps below. Nothing here needs to be done in order except Firebase first.
+
+---
+
+## 1. Firebase project (5 minutes)
+
+1. Open [console.firebase.google.com](https://console.firebase.google.com) →
+   **Add project**. Turn Analytics **off**.
+2. **Build → Authentication → Get started**.
+   - Enable **Google**, pick a support email, save.
+   - Under **Settings → Authorized domains** add:
+     - `localhost`
+     - `apexdn.github.io` (for the Pages deploy)
+     - your Vercel domain once you have it (e.g. `daily-command-center.vercel.app`)
+3. **Build → Firestore Database → Create database**.
+   - Choose **Production mode**.
+   - Pick a region close to you (`asia-south1` for Sri Lanka, `europe-west1`, …).
+4. **Project settings (gear) → Your apps → Web `</>`** → register an app.
+   Copy the `firebaseConfig` values.
+5. Deploy the security rules. Either:
+   - **Firestore → Rules** tab → paste `firestore.rules` → **Publish**, or
+   - CLI: `npx firebase-tools deploy --only firestore:rules --project <project-id>`
+
+The rules keep each account inside `users/{uid}/…`; no other signed-in user can
+read or write your data. Keys in the browser are public by design — the rules
+are the boundary.
+
+---
+
+## 2. Local development
+
+```bash
+cp .env.example .env.local
+```
+
+Fill the six `VITE_FIREBASE_*` values from the web app config:
+
+```dotenv
+VITE_FIREBASE_API_KEY=AIza...
+VITE_FIREBASE_AUTH_DOMAIN=your-project.firebaseapp.com
+VITE_FIREBASE_PROJECT_ID=your-project
+VITE_FIREBASE_STORAGE_BUCKET=your-project.appspot.com
+VITE_FIREBASE_MESSAGING_SENDER_ID=1234567890
+VITE_FIREBASE_APP_ID=1:1234567890:web:abcd1234
+```
+
+```bash
+npm install
+npm run dev
+```
+
+First screen is Google sign-in. First sign-in is **completely empty** — no demo
+blocks, meals or splits. Everything you add writes to
+`users/{uid}/…` and appears on your other devices via realtime listeners.
+
+> Escape hatch: **Use this device only** on the sign-in screen keeps working
+> with `localStorage`, no account required. You can switch later from Settings.
+
+---
+
+## 3. Deploy
+
+### GitHub Pages (already wired)
+
+The workflow reads build-time values from **repository variables** (not
+secrets):
+
+1. Repo → **Settings → Secrets and variables → Actions → Variables** → **New repository variable**.
+2. Add each name with the same value as `.env.local`:
+
+```
+VITE_FIREBASE_API_KEY
+VITE_FIREBASE_AUTH_DOMAIN
+VITE_FIREBASE_PROJECT_ID
+VITE_FIREBASE_STORAGE_BUCKET
+VITE_FIREBASE_MESSAGING_SENDER_ID
+VITE_FIREBASE_APP_ID
+```
+
+3. **Actions → Deploy to GitHub Pages → Run workflow** (or push a commit).
+
+### Vercel
+
+1. [vercel.com/new](https://vercel.com/new) → import `ApexDN/daily-command-center`.
+2. Framework preset **Vite**; build `npm run build`; output `dist`.
+3. **Settings → Environment Variables** → add the same six `VITE_FIREBASE_*`
+   values for Production + Preview, then redeploy.
+4. Add the resulting Vercel domain to Firebase **Authorized domains**.
+
+No server or rewrites are needed — the app is a static bundle.
+
+---
+
+## 4. Email reminders
+
+Reminders are sent by a scheduled **GitHub Actions** job
+(`.github/workflows/reminders.yml` → `scripts/send-reminders.mjs`). The browser
+cannot email you while it is closed, so the job wakes up every 5 minutes, reads
+your calendar with the Admin SDK, and sends through [Resend](https://resend.com).
+
+1. Create a free Resend account. Use the **same email** you sign in with.
+2. Create an API key.
+3. Firebase → **Project settings → Service accounts → Generate new private key**.
+   Download the JSON. You will paste the entire JSON as one secret value.
+4. GitHub → **Settings → Secrets and variables → Actions → Secrets**:
+
+| Secret | Value |
+|---|---|
+| `FIREBASE_SERVICE_ACCOUNT` | the whole service-account JSON, one line |
+| `RESEND_API_KEY` | `re_...` |
+| `REMINDER_FROM` | `Meraki <onboarding@resend.dev>` (or your verified domain sender) |
+
+5. Under **Variables**, add `APP_URL` = your live URL
+   (`https://apexdn.github.io/daily-command-center/`).
+6. In the app → **Settings → Email reminders**: turn it on, confirm the address,
+   pick lead times (default `10 min` and `at start`). These save to Firestore.
+7. Test: **Actions → Email reminders → Run workflow**.
+
+Notes:
+
+- Resend's sandbox sender `onboarding@resend.dev` can only deliver to the email
+  that owns the Resend account. That is exactly your case. For other recipients,
+  verify a domain in Resend and change `REMINDER_FROM`.
+- GitHub cron is best-effort: runs can be a few minutes late, and scheduled
+  workflows pause after ~60 days without repository activity (run it manually or
+  push a commit to wake it).
+- Without `RESEND_API_KEY` the script runs in dry-run mode and only logs.
+- Already-sent reminders are recorded in `users/{uid}/reminderSends/{blockId}_{lead}`
+  so retries don't spam you.
+
+---
+
+## 5. AI chat (shell only)
+
+The chat drawer stores messages in `users/{uid}/chat` and **does not generate
+replies** — there is no model and no fake assistant. Wire it later with:
+
+1. A serverless function (Vercel) that holds the provider key — never ship the
+   key in the Vite bundle.
+2. Read recent `chat` docs + the day's `blocks`/`todos` as context.
+3. Write the assistant message back to `users/{uid}/chat`.
+
+---
+
+## Troubleshooting
+
+| Symptom | Fix |
+|---|---|
+| `auth/unauthorized-domain` | Add the domain in Firebase Auth → Settings → Authorized domains. |
+| Sign-in popup blocked | The app falls back to redirect automatically; allow popups for the site. |
+| App shows **Local** badge | `VITE_FIREBASE_*` missing at build time. Add them and rebuild/redeploy. |
+| Signed in but empty | That is correct on the first run. Create a block, task or meal. |
+| Two devices disagree | Check both use the same Google account and show **Synced**. |
+| Reminder never arrives | Run the workflow manually, check the Actions log, confirm `remindersEnabled` and the email in Settings. |
+| Need a backup | Settings → **Export JSON**, or copy `dcc-store-v2` from localStorage while in local mode. |

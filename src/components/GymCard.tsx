@@ -1,11 +1,12 @@
-
-import { Check, Dumbbell, Scale } from 'lucide-react'
-import { useState } from 'react'
+import { Check, Dumbbell, Pencil, Plus, Scale } from 'lucide-react'
+import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
 import { todayKey, todayWeekday } from '../lib/time'
+import type { WorkoutTemplate } from '../lib/types'
 import { cn } from '../lib/utils'
 import { useStore } from '../store/store'
 import { Button, Meter, Panel, PanelHeader } from './ui'
+import { WorkoutEditor } from './WorkoutEditor'
 
 export function GymCard() {
   const templates = useStore((state) => state.workoutTemplates)
@@ -15,13 +16,19 @@ export function GymCard() {
   const logWeight = useStore((state) => state.logWeight)
 
   const today = todayKey()
-  const todayTemplate = templates.find(
-    (template) => template.weekday === todayWeekday(),
-  )
-  const [selectedId, setSelectedId] = useState<string | null>(
-    todayTemplate?.id ?? null,
-  )
-  const active = templates.find((template) => template.id === selectedId) ?? null
+  const [selectedId, setSelectedId] = useState<string | null>(null)
+  const [editing, setEditing] = useState<WorkoutTemplate | 'new' | null>(null)
+
+  useEffect(() => {
+    if (selectedId && templates.some((item) => item.id === selectedId)) return
+    const preferred =
+      templates.find((template) => template.weekday === todayWeekday()) ??
+      templates[0]
+    setSelectedId(preferred?.id ?? null)
+  }, [templates, selectedId])
+
+  const active =
+    templates.find((template) => template.id === selectedId) ?? null
   const log = workoutLogs.find(
     (entry) => entry.templateId === selectedId && entry.date === today,
   )
@@ -51,38 +58,83 @@ export function GymCard() {
         subtitle={
           active
             ? `${active.exercises.length} exercises · ${totalSets} sets`
-            : 'Rest day'
+            : templates.length
+              ? 'Rest day'
+              : 'No split yet'
         }
         right={
-          active ? (
-            <span className="font-mono text-[10px] text-muted">
-              <span className="text-ice">{doneCount}</span>
-              <span className="text-faint">/{totalSets}</span>
-            </span>
-          ) : null
+          <div className="flex items-center gap-1">
+            {active ? (
+              <span className="mr-0.5 font-mono text-[10px] text-muted">
+                <span className="text-ice">{doneCount}</span>
+                <span className="text-faint">/{totalSets}</span>
+              </span>
+            ) : null}
+            <button
+              type="button"
+              onClick={() => setEditing('new')}
+              aria-label="Add training day"
+              title="Add training day"
+              className="grid size-7 place-items-center rounded-md text-faint transition-colors hover:bg-navy-elevated hover:text-ink"
+            >
+              <Plus className="size-3.5" />
+            </button>
+            {active ? (
+              <button
+                type="button"
+                onClick={() => setEditing(active)}
+                aria-label="Edit training day"
+                title="Edit training day"
+                className="grid size-7 place-items-center rounded-md text-faint transition-colors hover:bg-navy-elevated hover:text-ink"
+              >
+                <Pencil className="size-3" />
+              </button>
+            ) : null}
+          </div>
         }
       />
 
-      <div className="flex flex-wrap gap-1 px-3 pt-2.5">
-        {templates.map((template) => {
-          const isActive = template.id === selectedId
-          return (
-            <button
-              key={template.id}
-              type="button"
-              onClick={() => setSelectedId(template.id)}
-              className={cn(
-                'rounded-md border px-2 py-1 text-[10px] font-medium transition-colors',
-                isActive
-                  ? 'border-ice/40 bg-ice/10 text-ice'
-                  : 'border-edge bg-transparent text-faint hover:text-muted',
-              )}
-            >
-              {template.splitName}
-            </button>
-          )
-        })}
-      </div>
+      {templates.length === 0 ? (
+        <div className="px-4 py-6 text-center">
+          <p className="text-[12px] text-muted">Build your split.</p>
+          <p className="mx-auto mt-1 max-w-[230px] text-[10px] leading-relaxed text-faint">
+            Add a day with its exercises and it lands on the calendar at the
+            same time every week.
+          </p>
+          <Button
+            size="sm"
+            variant="subtle"
+            className="mt-3"
+            onClick={() => setEditing('new')}
+          >
+            <Plus className="size-3.5" />
+            Add your first day
+          </Button>
+        </div>
+      ) : (
+        <div className="flex flex-wrap gap-1 px-3 pt-2.5">
+          {[...templates]
+            .sort((a, b) => a.weekday - b.weekday)
+            .map((template) => {
+              const isActive = template.id === selectedId
+              return (
+                <button
+                  key={template.id}
+                  type="button"
+                  onClick={() => setSelectedId(template.id)}
+                  className={cn(
+                    'rounded-md border px-2 py-1 text-[10px] font-medium transition-colors',
+                    isActive
+                      ? 'border-ice/40 bg-ice/10 text-ice'
+                      : 'border-edge bg-transparent text-faint hover:text-muted',
+                  )}
+                >
+                  {template.splitName}
+                </button>
+              )
+            })}
+        </div>
+      )}
 
       {active ? (
         <>
@@ -134,14 +186,14 @@ export function GymCard() {
             ))}
           </div>
         </>
-      ) : (
+      ) : templates.length > 0 ? (
         <div className="px-4 py-5 text-center">
           <p className="text-[12px] text-muted">Rest and recover.</p>
           <p className="mt-1 text-[10px] leading-relaxed text-faint">
             No split scheduled today. Pick one above to log a makeup session.
           </p>
         </div>
-      )}
+      ) : null}
 
       <form
         onSubmit={submitWeight}
@@ -165,6 +217,15 @@ export function GymCard() {
           <span className="text-[9.5px] text-faint">last {lastWeight.kg}kg</span>
         ) : null}
       </form>
+
+      {editing ? (
+        <WorkoutEditor
+          initial={editing === 'new' ? null : editing}
+          defaultWeekday={todayWeekday()}
+          onSaved={(template) => setSelectedId(template.id)}
+          onClose={() => setEditing(null)}
+        />
+      ) : null}
     </Panel>
   )
 }

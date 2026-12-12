@@ -4,8 +4,10 @@ import { persist } from 'zustand/middleware'
 import type {
   Block,
   BlockDraft,
+  ChatMessage,
   MealLog,
   MealTemplate,
+  Settings,
   Todo,
   WeightEntry,
   WorkoutLog,
@@ -17,123 +19,24 @@ import {
   isoAt,
   minutesOf,
 } from '../lib/time'
+import { defaultSettings } from '../lib/settings'
+import { cloudDelete, cloudWrite, logId, routineBlockId } from '../lib/sync'
 import { uid } from '../lib/utils'
 
 const hhmm = (value: string): number => {
   const [h, m] = value.split(':').map(Number)
-  return h * 60 + m
+  return h * 60 + (m || 0)
 }
 
-const SPLIT: Array<{
-  weekday: number
-  splitName: string
-  exercises: Array<[name: string, sets: number, reps: string]>
-}> = [
-  {
-    weekday: 1,
-    splitName: 'Push',
-    exercises: [
-      ['Barbell Bench Press', 4, '6-8'],
-      ['Incline DB Press', 3, '8-10'],
-      ['Seated Overhead Press', 3, '8-10'],
-      ['Cable Fly', 3, '12-15'],
-      ['Triceps Rope Pushdown', 3, '12-15'],
-    ],
-  },
-  {
-    weekday: 2,
-    splitName: 'Pull',
-    exercises: [
-      ['Deadlift', 3, '5'],
-      ['Barbell Row', 4, '8-10'],
-      ['Lat Pulldown', 3, '10-12'],
-      ['Face Pull', 3, '15'],
-      ['Incline DB Curl', 3, '10-12'],
-    ],
-  },
-  {
-    weekday: 3,
-    splitName: 'Legs',
-    exercises: [
-      ['Back Squat', 4, '6-8'],
-      ['Romanian Deadlift', 3, '8-10'],
-      ['Leg Press', 3, '10-12'],
-      ['Leg Curl', 3, '12'],
-      ['Standing Calf Raise', 4, '12-15'],
-    ],
-  },
-  {
-    weekday: 4,
-    splitName: 'Upper',
-    exercises: [
-      ['Incline Bench Press', 4, '6-8'],
-      ['Chest-Supported Row', 4, '8-10'],
-      ['DB Lateral Raise', 3, '15'],
-      ['Hammer Curl', 3, '10-12'],
-      ['Skull Crusher', 3, '12'],
-    ],
-  },
-  {
-    weekday: 5,
-    splitName: 'Lower',
-    exercises: [
-      ['Front Squat', 4, '6-8'],
-      ['Hip Thrust', 3, '8-10'],
-      ['Walking Lunge', 3, '10 / leg'],
-      ['Seated Leg Curl', 3, '12'],
-      ['Seated Calf Raise', 4, '15'],
-    ],
-  },
-]
-
-const WORKOUT_TEMPLATES: WorkoutTemplate[] = SPLIT.map((split) => ({
-  id: `wt-${split.splitName.toLowerCase()}`,
-  splitName: split.splitName,
-  weekday: split.weekday,
-  start: '18:00',
-  durationMin: 75,
-  exercises: split.exercises.map(([name, sets, reps], index) => ({
-    id: `${split.splitName.toLowerCase()}-${index}`,
-    name,
-    sets,
-    reps,
-  })),
-}))
-
-const MEAL_TEMPLATES: MealTemplate[] = [
-  {
-    id: 'meal-breakfast',
-    name: 'Breakfast',
-    time: '08:00',
-    calories: 620,
-    protein: 42,
-    items: 'Oats, eggs, banana',
-  },
-  {
-    id: 'meal-pre-workout',
-    name: 'Pre-Workout',
-    time: '16:30',
-    calories: 320,
-    protein: 25,
-    items: 'Rice cakes, whey',
-  },
-  {
-    id: 'meal-post-workout',
-    name: 'Post-Workout',
-    time: '19:30',
-    calories: 480,
-    protein: 40,
-    items: 'Chicken, rice, veg',
-  },
-  {
-    id: 'meal-dinner',
-    name: 'Dinner',
-    time: '21:00',
-    calories: 700,
-    protein: 45,
-    items: 'Salmon, potatoes, greens',
-  },
-]
+export type CollectionKey =
+  | 'blocks'
+  | 'todos'
+  | 'mealTemplates'
+  | 'mealLogs'
+  | 'workoutTemplates'
+  | 'workoutLogs'
+  | 'weights'
+  | 'chat'
 
 interface StoreData {
   blocks: Block[]
@@ -143,8 +46,8 @@ interface StoreData {
   workoutTemplates: WorkoutTemplate[]
   workoutLogs: WorkoutLog[]
   weights: WeightEntry[]
-  /** Routine blocks the user deleted; prevents materialization from re-adding them. */
-  deletedRoutineKeys: string[]
+  chat: ChatMessage[]
+  settings: Settings
 }
 
 interface Actions {
@@ -165,146 +68,43 @@ interface Actions {
   toggleMeal: (templateId: string, date: string) => void
   toggleSet: (templateId: string, date: string, setKey: string) => void
   logWeight: (kg: number, date: string) => void
+  saveMealTemplate: (template: MealTemplate) => void
+  removeMealTemplate: (id: string) => void
+  saveWorkoutTemplate: (template: WorkoutTemplate) => void
+  removeWorkoutTemplate: (id: string) => void
+  setSettings: (patch: Partial<Settings>) => void
+  addChatMessage: (text: string) => void
+  clearChat: () => void
+  replaceCollection: (key: CollectionKey, rows: unknown[]) => void
+  replaceSettings: (settings: Settings) => void
+  resetData: () => void
 }
 
 type Store = StoreData & Actions
 
-function seed(): StoreData {
-  const now = new Date()
-  const today = startOfDay(now)
-  const key = dateKey(today)
-  const nowIso = now.toISOString()
-
-  const callTodo: Todo = {
-    id: uid(),
-    title: 'Call Person A',
-    priority: 1,
-    estimateMin: 15,
-    dueDate: key,
-    createdAt: nowIso,
-  }
-  const bugTodo: Todo = {
-    id: uid(),
-    title: 'Fix Project B bug',
-    priority: 1,
-    estimateMin: 90,
-    dueDate: key,
-    createdAt: nowIso,
-  }
-
-  const callBlock: Block = {
-    id: uid(),
-    date: key,
-    title: 'Call Person A',
-    category: 'call',
-    start: isoAt(today, 17 * 60),
-    end: isoAt(today, 17 * 60 + 30),
-    status: 'scheduled',
-    todoId: callTodo.id,
-  }
-  const bugBlock: Block = {
-    id: uid(),
-    date: key,
-    title: 'Fix Project B bug',
-    category: 'project',
-    start: isoAt(today, 14 * 60),
-    end: isoAt(today, 15 * 60 + 30),
-    status: 'scheduled',
-    todoId: bugTodo.id,
-  }
-  callTodo.blockId = callBlock.id
-  bugTodo.blockId = bugBlock.id
-
-  const blocks: Block[] = [
-    {
-      id: uid(),
-      date: key,
-      title: 'Deep work — Project A',
-      category: 'project',
-      start: isoAt(today, 9 * 60 + 30),
-      end: isoAt(today, 11 * 60),
-      status: now.getHours() >= 11 ? 'done' : 'scheduled',
-    },
-    {
-      id: uid(),
-      date: key,
-      title: 'Standup + inbox',
-      category: 'call',
-      start: isoAt(today, 11 * 60 + 15),
-      end: isoAt(today, 11 * 60 + 45),
-      status: now.getHours() >= 12 ? 'done' : 'scheduled',
-    },
-    bugBlock,
-    callBlock,
-    {
-      id: uid(),
-      date: key,
-      title: 'Review + plan tomorrow',
-      category: 'personal',
-      start: isoAt(today, 22 * 60),
-      end: isoAt(today, 22 * 60 + 45),
-      status: 'scheduled',
-    },
-  ]
-
-  const todos: Todo[] = [
-    bugTodo,
-    callTodo,
-    {
-      id: uid(),
-      title: 'Draft project README',
-      priority: 2,
-      estimateMin: 45,
-      createdAt: nowIso,
-    },
-    {
-      id: uid(),
-      title: 'Buy protein + oats',
-      priority: 3,
-      estimateMin: 30,
-      createdAt: nowIso,
-    },
-    {
-      id: uid(),
-      title: 'Refactor auth flow',
-      priority: 2,
-      estimateMin: 60,
-      createdAt: nowIso,
-    },
-  ]
-
-  const mealLogs: MealLog[] =
-    now.getHours() >= 9
-      ? [{ id: uid(), templateId: 'meal-breakfast', date: key }]
-      : []
-
+function emptyData(): StoreData {
   return {
-    blocks,
-    todos,
-    mealTemplates: MEAL_TEMPLATES,
-    mealLogs,
-    workoutTemplates: WORKOUT_TEMPLATES,
+    blocks: [],
+    todos: [],
+    mealTemplates: [],
+    mealLogs: [],
+    workoutTemplates: [],
     workoutLogs: [],
-    weights: [
-      {
-        id: uid(),
-        date: dateKey(addDays(today, -1)),
-        kg: 78.4,
-      },
-    ],
-    deletedRoutineKeys: [],
+    weights: [],
+    chat: [],
+    settings: defaultSettings(),
   }
 }
 
 export const useStore = create<Store>()(
   persist(
     (set, get) => ({
-      ...seed(),
+      ...emptyData(),
 
       ensureDays: (days) => {
         const {
           blocks,
-          deletedRoutineKeys,
+          settings,
           mealTemplates,
           mealLogs,
           workoutTemplates,
@@ -314,7 +114,7 @@ export const useStore = create<Store>()(
             .filter((block) => block.origin)
             .map((block) => `${block.origin}|${block.date}`),
         )
-        const suppressed = new Set(deletedRoutineKeys)
+        const suppressed = new Set(settings.deletedRoutineKeys)
         const additions: Block[] = []
 
         for (const day of days) {
@@ -329,7 +129,7 @@ export const useStore = create<Store>()(
               (log) => log.templateId === meal.id && log.date === day,
             )
             additions.push({
-              id: uid(),
+              id: routineBlockId('meal', meal.id, day),
               date: day,
               title: meal.name,
               category: 'meal',
@@ -349,7 +149,7 @@ export const useStore = create<Store>()(
             if (!existing.has(signature) && !suppressed.has(signature)) {
               const startMin = hhmm(workout.start)
               additions.push({
-                id: uid(),
+                id: routineBlockId('gym', workout.id, day),
                 date: day,
                 title: `Gym — ${workout.splitName}`,
                 category: 'gym',
@@ -364,73 +164,95 @@ export const useStore = create<Store>()(
 
         if (additions.length > 0) {
           set({ blocks: [...blocks, ...additions] })
+          for (const block of additions) {
+            cloudWrite('blocks', block.id, block)
+          }
         }
       },
 
       addBlock: (draft) => {
         const block: Block = {
           ...draft,
-          id: uid(),
+          id: draft.id ?? uid(),
           date: dateKey(draft.start),
           status: draft.status ?? 'scheduled',
         }
         set((state) => ({ blocks: [...state.blocks, block] }))
+        cloudWrite('blocks', block.id, block)
         return block.id
       },
 
       updateBlock: (id, patch) => {
+        const existing = get().blocks.find((block) => block.id === id)
+        if (!existing) return
+        const next: Block = {
+          ...existing,
+          ...patch,
+          ...(patch.start ? { date: dateKey(patch.start) } : {}),
+        }
         set((state) => ({
-          blocks: state.blocks.map((block) =>
-            block.id === id
-              ? {
-                  ...block,
-                  ...patch,
-                  ...(patch.start ? { date: dateKey(patch.start) } : {}),
-                }
-              : block,
-          ),
+          blocks: state.blocks.map((block) => (block.id === id ? next : block)),
         }))
+        cloudWrite('blocks', next.id, next)
       },
 
       removeBlock: (id) => {
-        set((state) => {
-          const target = state.blocks.find((block) => block.id === id)
-          if (!target) return state
-          return {
-            blocks: state.blocks.filter((block) => block.id !== id),
-            todos: state.todos.map((todo) =>
-              todo.blockId === id ? { ...todo, blockId: undefined } : todo,
-            ),
-            deletedRoutineKeys: target.origin
-              ? [...state.deletedRoutineKeys, `${target.origin}|${target.date}`]
-              : state.deletedRoutineKeys,
-          }
+        const state = get()
+        const target = state.blocks.find((block) => block.id === id)
+        if (!target) return
+        const unlinked = state.todos.filter((todo) => todo.blockId === id)
+        const hidden = target.origin
+          ? [...state.settings.deletedRoutineKeys, `${target.origin}|${target.date}`]
+          : state.settings.deletedRoutineKeys
+        const settings = { ...state.settings, deletedRoutineKeys: hidden }
+
+        set({
+          blocks: state.blocks.filter((block) => block.id !== id),
+          todos: state.todos.map((todo) =>
+            todo.blockId === id ? { ...todo, blockId: undefined } : todo,
+          ),
+          settings,
         })
+
+        cloudDelete('blocks', id)
+        for (const todo of unlinked) {
+          cloudWrite('todos', todo.id, { ...todo, blockId: undefined })
+        }
+        if (target.origin) cloudWrite('settings', 'main', settings)
       },
 
       toggleBlockDone: (id) => {
-        set((state) => {
-          const target = state.blocks.find((block) => block.id === id)
-          if (!target) return state
-          const done = target.status !== 'done'
-          return {
-            blocks: state.blocks.map((block) =>
-              block.id === id
-                ? { ...block, status: done ? 'done' : 'scheduled' }
-                : block,
-            ),
-            todos: target.todoId
-              ? state.todos.map((todo) =>
-                  todo.id === target.todoId
-                    ? {
-                        ...todo,
-                        doneAt: done ? new Date().toISOString() : undefined,
-                      }
-                    : todo,
-                )
-              : state.todos,
-          }
+        const state = get()
+        const target = state.blocks.find((block) => block.id === id)
+        if (!target) return
+        const done = target.status !== 'done'
+        const nextBlock: Block = {
+          ...target,
+          status: done ? 'done' : 'scheduled',
+        }
+        const linked = target.todoId
+          ? state.todos.find((todo) => todo.id === target.todoId)
+          : undefined
+        const nextTodo = linked
+          ? {
+              ...linked,
+              doneAt: done ? new Date().toISOString() : undefined,
+            }
+          : undefined
+
+        set({
+          blocks: state.blocks.map((block) =>
+            block.id === id ? nextBlock : block,
+          ),
+          todos: nextTodo
+            ? state.todos.map((todo) =>
+                todo.id === nextTodo.id ? nextTodo : todo,
+              )
+            : state.todos,
         })
+
+        cloudWrite('blocks', nextBlock.id, nextBlock)
+        if (nextTodo) cloudWrite('todos', nextTodo.id, nextTodo)
       },
 
       addTodo: (title, options) => {
@@ -444,36 +266,45 @@ export const useStore = create<Store>()(
           createdAt: new Date().toISOString(),
         }
         set((state) => ({ todos: [todo, ...state.todos] }))
+        cloudWrite('todos', todo.id, todo)
       },
 
       toggleTodo: (id) => {
-        set((state) => {
-          const target = state.todos.find((todo) => todo.id === id)
-          if (!target) return state
-          const done = !target.doneAt
-          return {
-            todos: state.todos.map((todo) =>
-              todo.id === id
-                ? { ...todo, doneAt: done ? new Date().toISOString() : undefined }
-                : todo,
-            ),
-            blocks: target.blockId
-              ? state.blocks.map((block) =>
-                  block.id === target.blockId
-                    ? { ...block, status: done ? 'done' : 'scheduled' }
-                    : block,
-                )
-              : state.blocks,
-          }
+        const state = get()
+        const target = state.todos.find((todo) => todo.id === id)
+        if (!target) return
+        const done = !target.doneAt
+        const nextTodo: Todo = {
+          ...target,
+          doneAt: done ? new Date().toISOString() : undefined,
+        }
+        const linked = target.blockId
+          ? state.blocks.find((block) => block.id === target.blockId)
+          : undefined
+        const nextBlock: Block | undefined = linked
+          ? { ...linked, status: done ? 'done' : 'scheduled' }
+          : undefined
+
+        set({
+          todos: state.todos.map((todo) =>
+            todo.id === id ? nextTodo : todo,
+          ),
+          blocks: nextBlock
+            ? state.blocks.map((block) =>
+                block.id === nextBlock.id ? nextBlock : block,
+              )
+            : state.blocks,
         })
+
+        cloudWrite('todos', nextTodo.id, nextTodo)
+        if (nextBlock) cloudWrite('blocks', nextBlock.id, nextBlock)
       },
 
       removeTodo: (id) => {
         const target = get().todos.find((todo) => todo.id === id)
         if (target?.blockId) get().removeBlock(target.blockId)
-        set((state) => ({
-          todos: state.todos.filter((todo) => todo.id !== id),
-        }))
+        set((state) => ({ todos: state.todos.filter((todo) => todo.id !== id) }))
+        cloudDelete('todos', id)
       },
 
       scheduleTodo: (id, start, durationMin) => {
@@ -502,11 +333,13 @@ export const useStore = create<Store>()(
           end,
           todoId: todo.id,
         })
+        const nextTodo: Todo = { ...todo, blockId }
         set((current) => ({
           todos: current.todos.map((item) =>
-            item.id === id ? { ...item, blockId } : item,
+            item.id === id ? nextTodo : item,
           ),
         }))
+        cloudWrite('todos', nextTodo.id, nextTodo)
       },
 
       unscheduleTodo: (id) => {
@@ -531,7 +364,11 @@ export const useStore = create<Store>()(
           const intervals = state.blocks
             .filter((block) => block.date === key)
             .map((block) => [minutesOf(block.start), minutesOf(block.end)])
-          for (let minute = startMin; minute + duration <= 23 * 60; minute += 30) {
+          for (
+            let minute = startMin;
+            minute + duration <= 23 * 60;
+            minute += 30
+          ) {
             const overlaps = intervals.some(
               ([start, end]) => minute < end && minute + duration > start,
             )
@@ -547,71 +384,258 @@ export const useStore = create<Store>()(
 
       toggleMeal: (templateId, date) => {
         const state = get()
+        const id = logId(templateId, date)
         const existing = state.mealLogs.find(
           (log) => log.templateId === templateId && log.date === date,
         )
         const origin = `meal:${templateId}`
+        const linked = state.blocks.find(
+          (block) => block.origin === origin && block.date === date,
+        )
+        const nextBlock: Block | undefined = linked
+          ? {
+              ...linked,
+              status: existing ? ('scheduled' as const) : ('done' as const),
+            }
+          : undefined
+
         set({
           mealLogs: existing
             ? state.mealLogs.filter((log) => log.id !== existing.id)
-            : [...state.mealLogs, { id: uid(), templateId, date }],
-          blocks: state.blocks.map((block) =>
-            block.origin === origin && block.date === date
-              ? { ...block, status: existing ? 'scheduled' : 'done' }
-              : block,
-          ),
+            : [...state.mealLogs, { id, templateId, date }],
+          blocks: nextBlock
+            ? state.blocks.map((block) =>
+                block.id === nextBlock.id ? nextBlock : block,
+              )
+            : state.blocks,
         })
+
+        if (existing) cloudDelete('mealLogs', existing.id)
+        else cloudWrite('mealLogs', id, { id, templateId, date })
+        if (nextBlock) cloudWrite('blocks', nextBlock.id, nextBlock)
       },
 
       toggleSet: (templateId, date, setKey) => {
-        set((state) => {
-          const existing = state.workoutLogs.find(
-            (log) => log.templateId === templateId && log.date === date,
-          )
-          if (!existing) {
-            return {
-              workoutLogs: [
-                ...state.workoutLogs,
-                {
-                  id: uid(),
-                  templateId,
-                  date,
-                  doneSets: [setKey],
-                },
-              ],
+        const state = get()
+        const id = logId(templateId, date)
+        const existing = state.workoutLogs.find((log) => log.id === id)
+        const nextLog: WorkoutLog = existing
+          ? {
+              ...existing,
+              doneSets: existing.doneSets.includes(setKey)
+                ? existing.doneSets.filter((key) => key !== setKey)
+                : [...existing.doneSets, setKey],
             }
-          }
-          return {
-            workoutLogs: state.workoutLogs.map((log) =>
-              log.id === existing.id
-                ? {
-                    ...log,
-                    doneSets: log.doneSets.includes(setKey)
-                      ? log.doneSets.filter((key) => key !== setKey)
-                      : [...log.doneSets, setKey],
-                  }
-                : log,
-            ),
-          }
+          : { id, templateId, date, doneSets: [setKey] }
+
+        set({
+          workoutLogs: existing
+            ? state.workoutLogs.map((log) => (log.id === id ? nextLog : log))
+            : [...state.workoutLogs, nextLog],
         })
+        cloudWrite('workoutLogs', id, nextLog)
       },
 
       logWeight: (kg, date) => {
         if (!Number.isFinite(kg) || kg <= 0) return
-        set((state) => {
-          const existing = state.weights.find((entry) => entry.date === date)
-          return {
-            weights: existing
-              ? state.weights.map((entry) =>
-                  entry.id === existing.id ? { ...entry, kg } : entry,
-                )
-              : [...state.weights, { id: uid(), date, kg }],
-          }
+        const state = get()
+        const existing = state.weights.find((entry) => entry.date === date)
+        const entry: WeightEntry = { id: date, date, kg }
+        set({
+          weights: existing
+            ? state.weights.map((item) => (item.id === existing.id ? entry : item))
+            : [...state.weights, entry],
         })
+        cloudWrite('weights', date, entry)
+      },
+
+      saveMealTemplate: (template) => {
+        const state = get()
+        const exists = state.mealTemplates.some((meal) => meal.id === template.id)
+        const origin = `meal:${template.id}`
+        const startMin = hhmm(template.time)
+        const updatedBlocks: Block[] = []
+        const blocks = state.blocks.map((block) => {
+          if (block.origin !== origin) return block
+          const next: Block = {
+            ...block,
+            title: template.name,
+            start: isoAt(parseISO(block.date), startMin),
+            end: isoAt(parseISO(block.date), startMin + 30),
+          }
+          updatedBlocks.push(next)
+          return next
+        })
+
+        set({
+          mealTemplates: exists
+            ? state.mealTemplates.map((meal) =>
+                meal.id === template.id ? template : meal,
+              )
+            : [...state.mealTemplates, template],
+          blocks,
+        })
+        cloudWrite('mealTemplates', template.id, template)
+        for (const block of updatedBlocks) cloudWrite('blocks', block.id, block)
+        queueMicrotask(() => {
+          get().ensureDays(
+            Array.from({ length: 7 }, (_, index) =>
+              dateKey(addDays(new Date(), index)),
+            ),
+          )
+        })
+      },
+
+      removeMealTemplate: (id) => {
+        const state = get()
+        const origin = `meal:${id}`
+        const today = dateKey(new Date())
+        const removedBlocks = state.blocks.filter(
+          (block) => block.origin === origin && block.date >= today,
+        )
+        const removedLogs = state.mealLogs.filter(
+          (log) => log.templateId === id,
+        )
+
+        set({
+          mealTemplates: state.mealTemplates.filter((meal) => meal.id !== id),
+          mealLogs: state.mealLogs.filter((log) => log.templateId !== id),
+          blocks: state.blocks.filter(
+            (block) => !(block.origin === origin && block.date >= today),
+          ),
+        })
+        cloudDelete('mealTemplates', id)
+        for (const block of removedBlocks) cloudDelete('blocks', block.id)
+        for (const log of removedLogs) cloudDelete('mealLogs', log.id)
+      },
+
+      saveWorkoutTemplate: (template) => {
+        const state = get()
+        const exists = state.workoutTemplates.some(
+          (item) => item.id === template.id,
+        )
+        const origin = `gym:${template.id}`
+        const startMin = hhmm(template.start)
+        const updatedBlocks: Block[] = []
+        const blocks = state.blocks.map((block) => {
+          if (block.origin !== origin) return block
+          const next: Block = {
+            ...block,
+            title: `Gym — ${template.splitName}`,
+            start: isoAt(parseISO(block.date), startMin),
+            end: isoAt(parseISO(block.date), startMin + template.durationMin),
+          }
+          updatedBlocks.push(next)
+          return next
+        })
+
+        set({
+          workoutTemplates: exists
+            ? state.workoutTemplates.map((item) =>
+                item.id === template.id ? template : item,
+              )
+            : [...state.workoutTemplates, template],
+          blocks,
+        })
+        cloudWrite('workoutTemplates', template.id, template)
+        for (const block of updatedBlocks) cloudWrite('blocks', block.id, block)
+        queueMicrotask(() => {
+          get().ensureDays(
+            Array.from({ length: 7 }, (_, index) =>
+              dateKey(addDays(new Date(), index)),
+            ),
+          )
+        })
+      },
+
+      removeWorkoutTemplate: (id) => {
+        const state = get()
+        const origin = `gym:${id}`
+        const today = dateKey(new Date())
+        const removedBlocks = state.blocks.filter(
+          (block) => block.origin === origin && block.date >= today,
+        )
+        const removedLogs = state.workoutLogs.filter(
+          (log) => log.templateId === id,
+        )
+
+        set({
+          workoutTemplates: state.workoutTemplates.filter(
+            (template) => template.id !== id,
+          ),
+          workoutLogs: state.workoutLogs.filter((log) => log.templateId !== id),
+          blocks: state.blocks.filter(
+            (block) => !(block.origin === origin && block.date >= today),
+          ),
+        })
+        cloudDelete('workoutTemplates', id)
+        for (const block of removedBlocks) cloudDelete('blocks', block.id)
+        for (const log of removedLogs) cloudDelete('workoutLogs', log.id)
+      },
+
+      setSettings: (patch) => {
+        const settings = { ...get().settings, ...patch }
+        set({ settings })
+        cloudWrite('settings', 'main', settings)
+      },
+
+      addChatMessage: (text) => {
+        const trimmed = text.trim()
+        if (!trimmed) return
+        const message: ChatMessage = {
+          id: uid(),
+          role: 'user',
+          text: trimmed,
+          createdAt: new Date().toISOString(),
+        }
+        set((state) => ({ chat: [...state.chat, message] }))
+        cloudWrite('chat', message.id, message)
+      },
+
+      clearChat: () => {
+        for (const message of get().chat) cloudDelete('chat', message.id)
+        set({ chat: [] })
+      },
+
+      replaceCollection: (key, rows) => {
+        switch (key) {
+          case 'blocks':
+            set({ blocks: rows as Block[] })
+            break
+          case 'todos':
+            set({ todos: rows as Todo[] })
+            break
+          case 'mealTemplates':
+            set({ mealTemplates: rows as MealTemplate[] })
+            break
+          case 'mealLogs':
+            set({ mealLogs: rows as MealLog[] })
+            break
+          case 'workoutTemplates':
+            set({ workoutTemplates: rows as WorkoutTemplate[] })
+            break
+          case 'workoutLogs':
+            set({ workoutLogs: rows as WorkoutLog[] })
+            break
+          case 'weights':
+            set({ weights: rows as WeightEntry[] })
+            break
+          case 'chat':
+            set({ chat: rows as ChatMessage[] })
+            break
+        }
+      },
+
+      replaceSettings: (settings) => {
+        set({ settings })
+      },
+
+      resetData: () => {
+        set(emptyData())
       },
     }),
     {
-      name: 'dcc-store-v1',
+      name: 'dcc-store-v2',
       version: 1,
     },
   ),

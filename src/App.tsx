@@ -1,24 +1,58 @@
-import { useEffect, useState } from 'react'
-import type { Block, BlockDraft } from './lib/types'
-import { addMinutesIso, nextSlot } from './lib/time'
+import { Command } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
+import { useAuthUser, signOutUser } from './hooks/useAuth'
+import { useLocalMode } from './hooks/useLocalMode'
 import { useMediaQuery } from './hooks/useMediaQuery'
+import { connectCloud, disconnectCloud } from './lib/cloud'
+import { firebaseConfigured } from './lib/firebase'
+import { addMinutesIso, nextSlot } from './lib/time'
+import type { Block, BlockDraft } from './lib/types'
 import { useStore } from './store/store'
+import { AuthScreen } from './components/AuthScreen'
 import { BlockEditor } from './components/BlockEditor'
 import { Calendar } from './components/Calendar'
+import { ChatPanel } from './components/ChatPanel'
 import { GymCard } from './components/GymCard'
 import { MealPanel } from './components/MealPanel'
 import { MobileNav } from './components/MobileNav'
 import type { Tab } from './components/MobileNav'
 import { NowNextBanner } from './components/NowNextBanner'
 import { RestTimer } from './components/RestTimer'
+import { SettingsPanel } from './components/SettingsPanel'
 import { TaskPanel } from './components/TaskPanel'
 import { TopBar } from './components/TopBar'
 
 export default function App() {
+  const { user, ready } = useAuthUser()
+  const { local, enable, disable } = useLocalMode()
   const isDesktop = useMediaQuery('(min-width: 1024px)')
   const [tab, setTab] = useState<Tab>('today')
   const [editor, setEditor] = useState<BlockDraft | null>(null)
+  const [settingsOpen, setSettingsOpen] = useState(false)
+  const [chatOpen, setChatOpen] = useState(false)
   const ensureDays = useStore((state) => state.ensureDays)
+  const connectedUid = useRef<string | null>(null)
+
+  const uid = user?.uid ?? null
+  const email = user?.email ?? null
+
+  useEffect(() => {
+    if (!uid) {
+      if (connectedUid.current) {
+        disconnectCloud()
+        connectedUid.current = null
+        useStore.getState().resetData()
+      }
+      return
+    }
+    // Token refreshes re-emit the same user; only reconnect on a real change.
+    if (connectedUid.current === uid) return
+    connectedUid.current = uid
+    // Start from an empty store so another account's cached data can never
+    // leak in; the Firestore snapshots hydrate the real contents.
+    useStore.getState().resetData()
+    return connectCloud(uid, email)
+  }, [uid, email])
 
   useEffect(() => {
     const now = new Date()
@@ -42,6 +76,37 @@ export default function App() {
     setEditor({ ...block })
   }
 
+  if (!ready) {
+    return (
+      <div className="grid min-h-svh place-items-center bg-obsidian">
+        <div className="flex flex-col items-center gap-3">
+          <div className="grid size-11 place-items-center rounded-xl bg-cobalt/15 ring-1 ring-cobalt/40 shadow-glow-cobalt">
+            <Command className="size-5 text-ice" strokeWidth={2.2} />
+          </div>
+          <p className="text-[10px] uppercase tracking-[0.2em] text-faint">
+            Opening Meraki
+          </p>
+        </div>
+      </div>
+    )
+  }
+
+  if (firebaseConfigured && !user && !local) {
+    return <AuthScreen onLocal={enable} />
+  }
+
+  const mode: 'cloud' | 'local' = user ? 'cloud' : 'local'
+
+  const handleConnect = () => {
+    disable()
+    setSettingsOpen(false)
+  }
+
+  const handleSignOut = () => {
+    setSettingsOpen(false)
+    void signOutUser()
+  }
+
   return (
     <div className="relative flex min-h-svh flex-col lg:h-svh lg:overflow-hidden">
       <div
@@ -53,7 +118,13 @@ export default function App() {
         }}
       />
 
-      <TopBar onNewBlock={() => openNew()} />
+      <TopBar
+        onNewBlock={() => openNew()}
+        onOpenSettings={() => setSettingsOpen(true)}
+        onOpenChat={() => setChatOpen(true)}
+        email={user?.email ?? null}
+        mode={mode}
+      />
       <NowNextBanner />
 
       <main className="relative z-10 min-h-0 flex-1 px-3 pb-24 pt-3 lg:grid lg:grid-cols-[300px_minmax(0,1fr)_330px] lg:gap-3 lg:overflow-hidden lg:px-4 lg:pb-4 xl:grid-cols-[320px_minmax(0,1fr)_350px]">
@@ -113,6 +184,18 @@ export default function App() {
           onClose={() => setEditor(null)}
         />
       ) : null}
+
+      {settingsOpen ? (
+        <SettingsPanel
+          onClose={() => setSettingsOpen(false)}
+          email={user?.email ?? null}
+          mode={mode}
+          onSignOut={handleSignOut}
+          onConnect={handleConnect}
+        />
+      ) : null}
+
+      {chatOpen ? <ChatPanel onClose={() => setChatOpen(false)} /> : null}
     </div>
   )
 }

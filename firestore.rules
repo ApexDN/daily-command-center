@@ -1,0 +1,12 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Every document lives under the signed-in user's own subtree:
+    // users/{uid}/blocks/{blockId}, users/{uid}/settings/main, etc.
+    // No client can read or write another account's data.
+    match /users/{uid}/{document=**} {
+      allow read, write: if request.auth != null && request.auth.uid == uid;
+    }
+  }
+}

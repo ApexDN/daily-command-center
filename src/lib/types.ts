@@ -98,3 +98,24 @@ export interface WeightEntry {
   date: string
   kg: number
 }
+
+export interface Settings {
+  /** Where reminders are emailed. Defaults to the signed-in Google address. */
+  reminderEmail: string
+  remindersEnabled: boolean
+  /** Minutes before the block start. `0` means at the start time. */
+  leadMinutes: number[]
+  /** IANA zone, used by the reminder job to resolve "today". */
+  timezone: string
+  /** Routine block keys the user deleted, so materialization never re-adds them. */
+  deletedRoutineKeys: string[]
+}
+
+export type ChatRole = 'user' | 'assistant' | 'system'
+
+export interface ChatMessage {
+  id: string
+  role: ChatRole
+  text: string
+  createdAt: string
+}

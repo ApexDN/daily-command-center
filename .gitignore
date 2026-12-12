@@ -22,3 +22,8 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Local env (Firebase keys are safe to expose, but keep them out of the repo)
+.env
+.env.*
+!.env.example
