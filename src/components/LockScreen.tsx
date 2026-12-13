@@ -1,7 +1,13 @@
 import { ScanFace } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import type { FormEvent } from 'react'
-import { loadLock, verifyBiometric, verifyPin } from '../lib/lock'
+import { signInWithGoogle } from '../hooks/useAuth'
+import {
+  clearLock,
+  loadLock,
+  verifyBiometric,
+  verifyPin,
+} from '../lib/lock'
 import { MerakiLogo } from './Logo'
 import { Button } from './ui'
 
@@ -26,8 +32,31 @@ export function LockScreen({
       const ok = await verifyBiometric(config)
       if (ok) onUnlock()
       else setError('Face ID verification failed. Try again or use your PIN.')
-    } catch {
-      setError('Face ID is unavailable right now. Use your PIN.')
+    } catch (cause) {
+      setError(
+        cause instanceof Error && cause.message
+          ? `Face ID error: ${cause.message}`
+          : 'Face ID is unavailable right now. Use your PIN.',
+      )
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  // Escape hatch: proving Google account ownership resets the device lock.
+  const handleReset = async () => {
+    setError('')
+    setBusy(true)
+    try {
+      await signInWithGoogle()
+      clearLock()
+      onUnlock()
+    } catch (cause) {
+      setError(
+        cause instanceof Error
+          ? cause.message
+          : 'Sign-in failed. Try again.',
+      )
     } finally {
       setBusy(false)
     }
@@ -114,6 +143,15 @@ export function LockScreen({
               {error}
             </p>
           ) : null}
+
+          <button
+            type="button"
+            onClick={() => void handleReset()}
+            disabled={busy}
+            className="mt-4 w-full text-center text-[11px] font-medium text-faint underline-offset-2 transition-colors hover:text-ice hover:underline disabled:opacity-50"
+          >
+            Face ID not working? Sign in again to reset lock
+          </button>
         </div>
       </div>
     </div>

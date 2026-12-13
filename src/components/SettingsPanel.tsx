@@ -69,6 +69,11 @@ export function SettingsPanel({
 
   const enableFaceId = async () => {
     if (!uid) return
+    const current = loadLock(uid)
+    if (!current?.pin) {
+      setLockMsg('Set a 6-digit PIN first — that is your guaranteed way back in if Face ID ever fails. Then enable Face ID.')
+      return
+    }
     setLockBusy(true)
     setLockMsg('')
     try {

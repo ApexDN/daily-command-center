@@ -212,7 +212,7 @@ function decodeCbor(bytes: Uint8Array, pos: { i: number }): unknown {
   }
 }
 
-async function publicKeySpkiFromAttestation(
+export async function publicKeySpkiFromAttestation(
   response: AuthenticatorAttestationResponse,
 ): Promise<string> {
   const maybe = response as unknown as {
@@ -230,8 +230,20 @@ async function publicKeySpkiFromAttestation(
     i: 0,
   }) as Map<unknown, unknown>
   const authData = attestation.get('authData') as Uint8Array
-  // authData header is 37 bytes; the COSE public key follows it.
-  const cose = decodeCbor(authData.slice(37), { i: 0 }) as Map<unknown, unknown>
+  // authData: rpIdHash(32) + flags(1) + signCount(4) = 37-byte header, then
+  // attested credential data when flag 0x40 is set: aaguid(16) +
+  // credentialIdLength(2) + credentialId + COSE public key CBOR.
+  const flags = authData[32]
+  let offset = 37
+  if (flags & 0x40) {
+    offset += 16
+    const credentialIdLength = (authData[offset] << 8) | authData[offset + 1]
+    offset += 2 + credentialIdLength
+  }
+  const cose = decodeCbor(authData.slice(offset), { i: 0 }) as Map<
+    unknown,
+    unknown
+  >
   const jwk: JsonWebKey = {
     kty: 'EC',
     crv: 'P-256',
