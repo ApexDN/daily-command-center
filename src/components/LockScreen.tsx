@@ -2,7 +2,9 @@ import { ScanFace } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import type { FormEvent } from 'react'
 import { signInWithGoogle } from '../hooks/useAuth'
+import { auth } from '../lib/firebase'
 import {
+  LOCK_RESET_KEY,
   clearLock,
   loadLock,
   verifyBiometric,
@@ -48,10 +50,23 @@ export function LockScreen({
     setError('')
     setBusy(true)
     try {
-      await signInWithGoogle()
+      sessionStorage.setItem(LOCK_RESET_KEY, uid)
+      const completed = await signInWithGoogle()
+      if (!completed) {
+        // Redirecting to Google (popup unavailable) — the lock is cleared
+        // in App once the redirect sign-in lands. Do not unlock yet.
+        setError('Redirecting to Google sign-in…')
+        return
+      }
+      sessionStorage.removeItem(LOCK_RESET_KEY)
+      if (auth?.currentUser && auth.currentUser.uid !== uid) {
+        setError('Signed in with a different account. Use that account to continue.')
+        return
+      }
       clearLock()
       onUnlock()
     } catch (cause) {
+      sessionStorage.removeItem(LOCK_RESET_KEY)
       setError(
         cause instanceof Error
           ? cause.message

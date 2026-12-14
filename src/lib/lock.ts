@@ -25,6 +25,13 @@ export interface LockConfig {
 
 const STORAGE_KEY = 'meraki-lock-v1'
 
+/**
+ * Set in sessionStorage before a Google re-auth from the lock screen.
+ * If sign-in falls back to a redirect (Safari popup blocked), the flag
+ * survives the round-trip and App clears the lock once auth is restored.
+ */
+export const LOCK_RESET_KEY = 'meraki-lock-reset'
+
 const encoder = new TextEncoder()
 
 function bufferToB64(bytes: Uint8Array): string {
@@ -308,11 +315,50 @@ export async function registerBiometric(
   }
 }
 
+/**
+ * WebAuthn authenticators return ES256 signatures in ASN.1 DER format,
+ * while WebCrypto's subtle.verify() expects raw r || s (64 bytes for
+ * P-256). Convert DER -> raw; a 64-byte input is already raw.
+ */
+export function derToRawSignature(signature: Uint8Array): Uint8Array {
+  if (signature.length === 64) return signature
+  let i = 0
+  const readLength = (): number => {
+    const first = signature[i++]
+    if (first < 0x80) return first
+    const count = first & 0x7f
+    let value = 0
+    for (let n = 0; n < count; n++) value = (value << 8) | signature[i++]
+    return value
+  }
+  if (signature[i++] !== 0x30) throw new Error('Invalid DER signature.')
+  readLength() // total SEQUENCE length (rest of the buffer)
+  const readInteger = (): Uint8Array => {
+    if (signature[i++] !== 0x02) throw new Error('Invalid DER signature.')
+    const len = readLength()
+    const bytes = signature.slice(i, i + len)
+    i += len
+    // Strip the sign-padding zero byte, then left-pad to 32 bytes.
+    let start = 0
+    while (start < bytes.length - 1 && bytes[start] === 0) start++
+    const trimmed = bytes.slice(start)
+    if (trimmed.length > 32) throw new Error('Invalid DER signature.')
+    const out = new Uint8Array(32)
+    out.set(trimmed, 32 - trimmed.length)
+    return out
+  }
+  const raw = new Uint8Array(64)
+  raw.set(readInteger(), 0)
+  raw.set(readInteger(), 32)
+  return raw
+}
+
 /** Verifies a Face ID / Touch ID assertion against a stored credential. */
 export async function verifyBiometric(config: LockConfig): Promise<boolean> {
   if (config.credentials.length === 0) return false
   const assertion = (await navigator.credentials.get({
     publicKey: {
+      rpId: window.location.hostname,
       challenge: crypto.getRandomValues(new Uint8Array(32)),
       allowCredentials: config.credentials.map((cred) => ({
         id: toArrayBuffer(fromB64Url(cred.id)),
@@ -346,7 +392,7 @@ export async function verifyBiometric(config: LockConfig): Promise<boolean> {
   return crypto.subtle.verify(
     { name: 'ECDSA', hash: 'SHA-256' },
     publicKey,
-    toArrayBuffer(new Uint8Array(response.signature)),
+    toArrayBuffer(derToRawSignature(new Uint8Array(response.signature))),
     toArrayBuffer(data),
   )
 }

@@ -24,7 +24,7 @@ import { MobileNav } from './components/MobileNav'
 import type { Tab } from './components/MobileNav'
 import { MerakiLogo } from './components/Logo'
 import { LockScreen } from './components/LockScreen'
-import { loadLock, lockIsEnabled } from './lib/lock'
+import { LOCK_RESET_KEY, clearLock, loadLock, lockIsEnabled } from './lib/lock'
 import { NowNextBanner } from './components/NowNextBanner'
 import { SettingsPanel } from './components/SettingsPanel'
 import { NotesPanel } from './components/NotesPanel'
@@ -87,6 +87,15 @@ export default function App() {
 
   // App lock: lock on open when this device has Face ID / PIN configured.
   useEffect(() => {
+    // Lock-screen reset via redirect sign-in (Safari): Google auth just
+    // completed for this account, so drop the device lock instead of
+    // bouncing straight back to the lock screen.
+    if (uid && sessionStorage.getItem(LOCK_RESET_KEY) === uid) {
+      sessionStorage.removeItem(LOCK_RESET_KEY)
+      clearLock()
+      setLocked(false)
+      return
+    }
     if (uid && lockIsEnabled(uid)) {
       setLocked(true)
     } else {
