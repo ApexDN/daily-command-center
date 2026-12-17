@@ -11,7 +11,7 @@ import {
   uploadLocalMissing,
 } from './lib/cloud'
 import { firebaseConfigured } from './lib/firebase'
-import { addMinutesIso, dateKey, isoAt, nextSlot } from './lib/time'
+import { addMinutesIso, dateKey, isoAt, nextSlot, todayKey } from './lib/time'
 import type { Block, BlockDraft } from './lib/types'
 import { useStore } from './store/store'
 import { AuthScreen } from './components/AuthScreen'
@@ -20,6 +20,7 @@ import { Calendar } from './components/Calendar'
 import { ChatPanel } from './components/ChatPanel'
 import { GymCard } from './components/GymCard'
 import { MealPanel } from './components/MealPanel'
+import { MobileHome } from './components/MobileHome'
 import { MobileNav } from './components/MobileNav'
 import type { Tab } from './components/MobileNav'
 import { MerakiLogo } from './components/Logo'
@@ -178,7 +179,13 @@ export default function App() {
 
   if (!ready) {
     return (
-      <div className="grid min-h-svh place-items-center bg-obsidian">
+      <div
+        className={
+          isDesktop
+            ? 'grid min-h-svh place-items-center bg-obsidian'
+            : 'meraki-light grid min-h-svh place-items-center bg-obsidian'
+        }
+      >
         <div className="flex flex-col items-center gap-3">
           <MerakiLogo className="h-8 w-auto text-ink" />
           <p className="text-[10px] uppercase tracking-[0.2em] text-faint">
@@ -190,7 +197,11 @@ export default function App() {
   }
 
   if (firebaseConfigured && !user && !local) {
-    return <AuthScreen onLocal={enable} />
+    return (
+      <div className={isDesktop ? undefined : 'meraki-light'}>
+        <AuthScreen onLocal={enable} />
+      </div>
+    )
   }
 
   const mode: 'cloud' | 'local' = user ? 'cloud' : 'local'
@@ -207,7 +218,97 @@ export default function App() {
 
   if (user && locked && lockIsEnabled(user.uid)) {
     return (
-      <LockScreen uid={user.uid} onUnlock={() => setLocked(false)} />
+      <div className={isDesktop ? undefined : 'meraki-light'}>
+        <LockScreen uid={user.uid} onUnlock={() => setLocked(false)} />
+      </div>
+    )
+  }
+
+  const overlays = (
+    <>
+      {editor ? (
+        <BlockEditor
+          key={`${editor.id ?? 'new'}-${editor.start}`}
+          initial={editor}
+          onClose={() => setEditor(null)}
+        />
+      ) : null}
+
+      {settingsOpen ? (
+        <SettingsPanel
+          onClose={() => setSettingsOpen(false)}
+          email={user?.email ?? null}
+          mode={mode}
+          onSignOut={handleSignOut}
+          onConnect={handleConnect}
+          uid={user?.uid ?? null}
+          onLockNow={() => setLocked(true)}
+        />
+      ) : null}
+
+      {chatOpen ? <ChatPanel onClose={() => setChatOpen(false)} /> : null}
+    </>
+  )
+
+  if (!isDesktop) {
+    const selectedDate = previewDate ?? todayKey()
+    return (
+      <div className="meraki-light relative min-h-svh bg-[#f5f6f8] text-ink">
+        <main className="relative z-10 pb-32">
+          {tab === 'today' ? (
+            <MobileHome
+              selectedDate={selectedDate}
+              onSelectDate={setPreviewDate}
+              onEditBlock={openEdit}
+              onCreateOnDate={(date) =>
+                openNew(isoAt(parseISO(date), 9 * 60))
+              }
+              onOpenChat={() => setChatOpen(true)}
+              onOpenSettings={() => setSettingsOpen(true)}
+              email={user?.email ?? null}
+              mode={mode}
+            >
+              <TaskPanel
+                previewDate={previewDate}
+                onPreviewDateChange={setPreviewDate}
+                onEditBlock={openEdit}
+                onCreateOnDate={(date) =>
+                  openNew(isoAt(parseISO(date), 9 * 60))
+                }
+              />
+              <NotesPanel previewDate={previewDate} />
+              <MealPanel />
+            </MobileHome>
+          ) : null}
+
+          {tab === 'calendar' ? (
+            <div className="px-1 pt-3">
+              <Calendar
+                isDesktop={false}
+                onEditBlock={openEdit}
+                onCreateAt={(start) => openNew(start)}
+                onCreateNow={() => openNew()}
+                onSelectDay={setPreviewDate}
+              />
+            </div>
+          ) : null}
+
+          {tab === 'gym' ? (
+            <div className="px-1 pt-3">
+              <GymCard />
+            </div>
+          ) : null}
+
+          {tab === 'meals' ? (
+            <div className="px-1 pt-3">
+              <MealPanel />
+            </div>
+          ) : null}
+        </main>
+
+        <MobileNav tab={tab} onChange={setTab} onNew={() => openNew()} />
+        {overlays}
+      </div>
     )
   }
 
@@ -259,60 +360,9 @@ export default function App() {
         <aside className="hidden min-h-0 flex-col gap-3 overflow-y-auto scroll-thin pr-0.5 lg:flex">
           <GymCard />
         </aside>
-
-        <div className="lg:hidden">
-          {tab === 'today' ? (
-            <div className="flex flex-col gap-3">
-              <TaskPanel
-              previewDate={previewDate}
-              onPreviewDateChange={setPreviewDate}
-              onEditBlock={openEdit}
-              onCreateOnDate={(date) => openNew(isoAt(parseISO(date), 9 * 60))}
-            />
-              <NotesPanel previewDate={previewDate} />
-              <MealPanel />
-            </div>
-          ) : null}
-
-          {tab === 'calendar' ? (
-            <Calendar
-              isDesktop={false}
-              onEditBlock={openEdit}
-              onCreateAt={(start) => openNew(start)}
-              onCreateNow={() => openNew()}
-            onSelectDay={setPreviewDate}
-            />
-          ) : null}
-
-          {tab === 'gym' ? <GymCard /> : null}
-
-          {tab === 'meals' ? <MealPanel /> : null}
-        </div>
       </main>
 
-      <MobileNav tab={tab} onChange={setTab} />
-
-      {editor ? (
-        <BlockEditor
-          key={`${editor.id ?? 'new'}-${editor.start}`}
-          initial={editor}
-          onClose={() => setEditor(null)}
-        />
-      ) : null}
-
-      {settingsOpen ? (
-        <SettingsPanel
-          onClose={() => setSettingsOpen(false)}
-          email={user?.email ?? null}
-          mode={mode}
-          onSignOut={handleSignOut}
-          onConnect={handleConnect}
-          uid={user?.uid ?? null}
-          onLockNow={() => setLocked(true)}
-        />
-      ) : null}
-
-      {chatOpen ? <ChatPanel onClose={() => setChatOpen(false)} /> : null}
+      {overlays}
     </div>
   )
 }
