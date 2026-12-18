@@ -21,7 +21,7 @@ export function MobileNav({
 }) {
   return (
     <nav
-      className="fixed inset-x-0 bottom-0 z-40 border-t border-neutral-200/70 bg-white/95 shadow-[0_-8px_30px_rgba(15,23,42,0.06)] backdrop-blur lg:hidden"
+      className="fixed inset-x-0 bottom-0 z-40 border-t border-white/10 bg-black/95 backdrop-blur lg:hidden"
       style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}
     >
       <div className="mx-auto grid max-w-md grid-cols-5 items-start px-2 pt-1.5">
@@ -92,7 +92,7 @@ function NavButton({
       aria-pressed={active}
       className={cn(
         'flex flex-col items-center gap-1 py-1 text-[10px] font-medium transition-colors',
-        active ? 'text-[#4a97f2]' : 'text-neutral-400 hover:text-neutral-600',
+        active ? 'text-[#4a97f2]' : 'text-zinc-500 hover:text-zinc-300',
       )}
     >
       {id === 'today' && active ? (

@@ -67,14 +67,13 @@ function TimelineCard({
         'min-w-0 flex-1 text-left transition-transform active:scale-[0.99]',
         active
           ? 'rounded-[22px] bg-[#4a97f2] px-5 py-4 shadow-[0_16px_32px_-16px_rgba(74,151,242,0.65)]'
-          : 'rounded-[18px] bg-[#f0f1f4] px-5 py-3.5',
+          : 'rounded-[18px] bg-[#1b1b1f] px-5 py-3.5',
       )}
     >
       <span className="flex items-baseline justify-between gap-3">
         <span
           className={cn(
-            'text-[17px] font-bold leading-tight',
-            active ? 'text-white' : 'text-neutral-900',
+            'text-[17px] font-bold leading-tight text-white',
             done && !active && 'text-neutral-400 line-through',
             done && active && 'line-through opacity-80',
           )}
@@ -178,10 +177,10 @@ export function MobileHome({
       <div className="safe-top px-6 pt-5">
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
-            <p className="text-[15px] text-neutral-500">
+            <p className="text-[15px] text-zinc-400">
               {format(selected, 'MMMM d, yyyy')}
             </p>
-            <h1 className="mt-1 text-[36px] font-extrabold leading-none tracking-tight text-neutral-900">
+            <h1 className="mt-1 text-[36px] font-extrabold leading-none tracking-tight text-white">
               {isToday ? 'Today' : format(selected, 'EEEE')}
             </h1>
             <p
@@ -209,7 +208,7 @@ export function MobileHome({
               type="button"
               onClick={onOpenChat}
               aria-label="Open AI chat"
-              className="grid size-10 place-items-center rounded-full border border-neutral-200/80 bg-white text-neutral-500 shadow-sm transition-colors hover:text-[#4a97f2]"
+              className="grid size-10 place-items-center rounded-full border border-white/10 bg-[#1c1c1e] text-zinc-400 shadow-sm transition-colors hover:text-[#4a97f2]"
             >
               <MessageSquare className="size-[18px]" />
             </button>
@@ -222,7 +221,7 @@ export function MobileHome({
                 'grid size-10 place-items-center rounded-full text-[13px] font-bold shadow-sm transition-colors',
                 initial
                   ? 'bg-[#4a97f2] text-white'
-                  : 'border border-neutral-200/80 bg-white text-neutral-500',
+                  : 'border border-white/10 bg-[#1c1c1e] text-zinc-400',
               )}
             >
               {initial ?? <UserRound className="size-[18px]" />}
@@ -237,7 +236,7 @@ export function MobileHome({
           type="button"
           onClick={() => shiftWeek(-1)}
           aria-label="Previous week"
-          className="mt-6 grid size-7 shrink-0 place-items-center text-neutral-300 transition-colors hover:text-neutral-500"
+          className="mt-6 grid size-7 shrink-0 place-items-center text-zinc-600 transition-colors hover:text-zinc-400"
         >
           <ChevronLeft className="size-4" />
         </button>
@@ -260,7 +259,7 @@ export function MobileHome({
                     'text-[15px]',
                     selectedDay
                       ? 'font-semibold text-[#4a97f2]'
-                      : 'text-neutral-500',
+                      : 'text-zinc-500',
                   )}
                 >
                   {format(day, 'EEE')}
@@ -271,8 +270,8 @@ export function MobileHome({
                     selectedDay
                       ? 'font-semibold text-[#4a97f2]'
                       : dayIsToday
-                        ? 'font-semibold text-neutral-900'
-                        : 'text-neutral-800',
+                        ? 'font-semibold text-white'
+                        : 'text-zinc-300',
                   )}
                 >
                   {format(day, 'd')}
@@ -281,7 +280,7 @@ export function MobileHome({
                   {selectedDay ? (
                     <span className="size-1.5 rounded-full bg-[#4a97f2]" />
                   ) : dayIsToday ? (
-                    <span className="size-1.5 rounded-full bg-neutral-300" />
+                    <span className="size-1.5 rounded-full bg-zinc-600" />
                   ) : null}
                 </span>
               </button>
@@ -292,7 +291,7 @@ export function MobileHome({
           type="button"
           onClick={() => shiftWeek(1)}
           aria-label="Next week"
-          className="mt-6 grid size-7 shrink-0 place-items-center text-neutral-300 transition-colors hover:text-neutral-500"
+          className="mt-6 grid size-7 shrink-0 place-items-center text-zinc-600 transition-colors hover:text-zinc-400"
         >
           <ChevronRight className="size-4" />
         </button>
@@ -301,8 +300,8 @@ export function MobileHome({
       {/* Timeline */}
       <div className="px-6 pt-3">
         {dayBlocks.length === 0 ? (
-          <div className="ml-[52px] rounded-[18px] bg-[#f0f1f4] px-5 py-5">
-            <p className="text-[17px] font-bold text-neutral-900">Nothing scheduled</p>
+          <div className="ml-[52px] rounded-[18px] bg-[#1b1b1f] px-5 py-5">
+            <p className="text-[17px] font-bold text-white">Nothing scheduled</p>
             <p className="mt-1 text-[15px] leading-snug text-neutral-400">
               {isToday
                 ? 'Your day is clear. Tap + to plan the first block.'
@@ -331,13 +330,13 @@ export function MobileHome({
                     <span className="z-10 flex w-8 shrink-0 justify-center pt-5">
                       {active ? (
                         <span
-                          className="grid size-[22px] place-items-center rounded-full border-2 bg-white"
+                          className="grid size-[22px] place-items-center rounded-full border-2 bg-black"
                           style={{ borderColor: ACCENT }}
                         >
                           <span className="size-2.5 rounded-full bg-[#4a97f2]" />
                         </span>
                       ) : (
-                        <span className="size-4 rounded-full border-2 border-[#8ab6f2] bg-white" />
+                        <span className="size-4 rounded-full border-2 border-[#8ab6f2] bg-black" />
                       )}
                     </span>
                     <TimelineCard block={block} active={active} onEdit={onEditBlock} />

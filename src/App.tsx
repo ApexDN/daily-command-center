@@ -183,7 +183,7 @@ export default function App() {
         className={
           isDesktop
             ? 'grid min-h-svh place-items-center bg-obsidian'
-            : 'meraki-light grid min-h-svh place-items-center bg-obsidian'
+            : 'meraki-mobile-dark grid min-h-svh place-items-center bg-obsidian'
         }
       >
         <div className="flex flex-col items-center gap-3">
@@ -198,7 +198,7 @@ export default function App() {
 
   if (firebaseConfigured && !user && !local) {
     return (
-      <div className={isDesktop ? undefined : 'meraki-light'}>
+      <div className={isDesktop ? undefined : 'meraki-mobile-dark'}>
         <AuthScreen onLocal={enable} />
       </div>
     )
@@ -218,7 +218,7 @@ export default function App() {
 
   if (user && locked && lockIsEnabled(user.uid)) {
     return (
-      <div className={isDesktop ? undefined : 'meraki-light'}>
+      <div className={isDesktop ? undefined : 'meraki-mobile-dark'}>
         <LockScreen uid={user.uid} onUnlock={() => setLocked(false)} />
       </div>
     )
@@ -253,7 +253,7 @@ export default function App() {
   if (!isDesktop) {
     const selectedDate = previewDate ?? todayKey()
     return (
-      <div className="meraki-light relative min-h-svh bg-[#f5f6f8] text-ink">
+      <div className="meraki-mobile-dark relative min-h-svh bg-black text-ink">
         <main className="relative z-10 pb-32">
           {tab === 'today' ? (
             <MobileHome
