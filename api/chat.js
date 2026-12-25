@@ -173,12 +173,6 @@ function isUsableAction(action) {
   }
 }
 
-function isModelMissing(status, detail) {
-  return (
-    status === 404 ||
-    /not found|not supported|no longer available|deprecated/i.test(detail)
-  )
-}
 
 const ACTION_TYPES = [
   'create_block',
@@ -338,22 +332,26 @@ export async function handleChatRequest(body, authHeader) {
     },
   })
 
-  // Try each candidate model; a retired/unavailable name (404) just moves
-  // on to the next. If all fail, ask Google which models this key supports.
+  // Race the fastest observed models in parallel: under Google demand
+  // spikes a single model can 503 or hang for 10s+, and sequential
+  // fallthrough stacks those waits. First success wins; losers abort.
+  // If the whole race fails, walk the remaining candidates one by one,
+  // then ask Google which models this key supports.
   let parsed = null
   let usedModel = null
   let lastStatus = 502
-  const candidates = [
+  const allCandidates = [
     ...new Set([preferredModel, ...modelCandidates(), discoveredModel].filter(Boolean)),
   ]
   const triedModels = new Set()
-  for (let attempt = 0; attempt < candidates.length + 1 && !parsed; attempt += 1) {
-    const model = candidates[attempt] ?? (await discoverModel(apiKey))
-    if (!model || triedModels.has(model)) break
+
+  const liveControllers = []
+  async function attemptModel(model, timeoutMs) {
     triedModels.add(model)
     const startedAt = Date.now()
     const controller = new AbortController()
-    const timer = setTimeout(() => controller.abort(), 10000)
+    liveControllers.push(controller)
+    const timer = setTimeout(() => controller.abort(), timeoutMs)
     let response
     try {
       response = await fetch(
@@ -371,43 +369,86 @@ export async function handleChatRequest(body, authHeader) {
     } catch (error) {
       clearTimeout(timer)
       if (error?.name === 'AbortError') {
-        console.error(`[chat] Gemini ${model} timed out after 10s — trying next`)
-        lastStatus = 504
-        continue
+        console.error(`[chat] Gemini ${model} timed out after ${timeoutMs / 1000}s`)
+        const timeoutError = new Error('timeout')
+        timeoutError.status = 504
+        timeoutError.controller = controller
+        throw timeoutError
       }
-      console.error('[chat] Gemini fetch failed', error)
-      return { status: 502, json: { error: 'Could not reach the AI service. Check your connection and try again.' } }
+      throw error
     }
     clearTimeout(timer)
-
     if (!response.ok) {
       const detail = googleErrorDetail(
         response.status,
         await response.text().catch(() => ''),
       )
       console.error(`[chat] Gemini ${model} ${response.status}: ${detail}`)
-      lastStatus = response.status
-      // Missing model (404) or overloaded/rate-limited (503/429): the next
-      // candidate may still answer, so keep trying instead of failing.
-      if (isModelMissing(response.status, detail) || response.status === 503 || response.status === 429) continue
-      return {
-        status: 502,
-        json: { error: `AI service error (${response.status}). Please try again in a moment.` },
+      const httpError = new Error(detail)
+      httpError.status = response.status
+      httpError.controller = controller
+      throw httpError
+    }
+    const data = await response.json()
+    const text = (data?.candidates?.[0]?.content?.parts ?? [])
+      .map((part) => part?.text ?? '')
+      .join('')
+    const result = parseModelJson(text)
+    console.log(`[chat] model=${model} ok in ${Date.now() - startedAt}ms`)
+    return { result, model, controller }
+  }
+
+  const raceModels = allCandidates.slice(0, 3)
+  if (raceModels.length > 0) {
+    const attempts = raceModels.map((model) => attemptModel(model, 12000))
+    try {
+      const winner = await Promise.any(attempts)
+      parsed = winner.result
+      usedModel = winner.model
+      preferredModel = winner.model
+      for (const controller of liveControllers) {
+        if (controller !== winner.controller) {
+          try { controller.abort() } catch { /* already done */ }
+        }
+      }
+    } catch (raceError) {
+      for (const error of raceError?.errors ?? []) {
+        if (error?.status) lastStatus = error.status
+        if (error?.controller) {
+          try { error.controller.abort() } catch { /* already done */ }
+        }
+      }
+      console.error('[chat] parallel race failed, falling back to sequential')
+    }
+  }
+
+  for (const model of allCandidates.slice(3)) {
+    if (parsed || triedModels.has(model)) continue
+    try {
+      const winner = await attemptModel(model, 10000)
+      parsed = winner.result
+      usedModel = winner.model
+      preferredModel = winner.model
+    } catch (error) {
+      if (error?.status) lastStatus = error.status
+      else if (error?.name !== 'AbortError') {
+        console.error('[chat] Gemini fetch failed', error)
+        return { status: 502, json: { error: 'Could not reach the AI service. Check your connection and try again.' } }
       }
     }
+  }
 
-    try {
-      const data = await response.json()
-      const text = (data?.candidates?.[0]?.content?.parts ?? [])
-        .map((part) => part?.text ?? '')
-        .join('')
-      parsed = parseModelJson(text)
-      usedModel = model
-      preferredModel = model
-      console.log(`[chat] model=${model} ok in ${Date.now() - startedAt}ms`)
-    } catch (error) {
-      console.error('[chat] bad model response', error)
-      return { status: 502, json: { error: 'The AI gave an unreadable reply. Please try again.' } }
+  if (!parsed) {
+    const discovered = await discoverModel(apiKey)
+    if (discovered && !triedModels.has(discovered)) {
+      try {
+        const winner = await attemptModel(discovered, 12000)
+        parsed = winner.result
+        usedModel = winner.model
+        preferredModel = winner.model
+      } catch (error) {
+        if (error?.status) lastStatus = error.status
+      }
     }
   }
 

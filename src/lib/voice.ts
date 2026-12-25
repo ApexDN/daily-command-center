@@ -228,6 +228,7 @@ function silentWavUrl(): string {
  */
 export function unlockVoiceAudio(): void {
   try {
+    ensureAudioContext()
     const audio = getVoiceAudio()
     if (audio) {
       audio.src = silentWavUrl()
@@ -256,6 +257,130 @@ function stopAudioElement(): void {
     URL.revokeObjectURL(liveObjectUrl)
     liveObjectUrl = null
   }
+}
+
+let audioCtx: AudioContext | null = null
+let scheduledSources: AudioBufferSourceNode[] = []
+let activeStreamController: AbortController | null = null
+
+function ensureAudioContext(): AudioContext | null {
+  if (typeof window === 'undefined') return null
+  if (!audioCtx) {
+    const Ctor =
+      window.AudioContext ??
+      (window as unknown as { webkitAudioContext?: typeof AudioContext })
+        .webkitAudioContext
+    if (!Ctor) return null
+    audioCtx = new Ctor()
+  }
+  if (audioCtx.state === 'suspended') {
+    void audioCtx.resume().catch(() => undefined)
+  }
+  return audioCtx
+}
+
+type StreamResult = 'played' | 'mid' | 'before'
+
+/**
+ * Stream the whole reply's audio: read PCM chunks from /api/tts and
+ * schedule them on the Web Audio timeline as they arrive, so the first
+ * sound plays after ~1 chunk instead of after full synthesis.
+ * Returns 'before' if nothing was scheduled (caller falls back to the
+ * sentence pipeline / browser voice), 'mid' if playback started then
+ * failed or was stopped (caller must NOT restart — that would repeat audio).
+ */
+async function speakStreaming(clean: string, generation: number): Promise<StreamResult> {
+  const ctx = ensureAudioContext()
+  if (!ctx || !('ReadableStream' in window)) return 'before'
+  let token: string | null = null
+  try {
+    token = (await auth?.currentUser?.getIdToken()) ?? null
+  } catch {
+    token = null
+  }
+  if (generation !== speakGeneration) return 'before'
+
+  const controller = new AbortController()
+  activeStreamController = controller
+  const killer = setTimeout(() => controller.abort(), 90000)
+  let scheduled = false
+  let nextStart = 0
+  try {
+    const response = await fetch('/api/tts', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+      body: JSON.stringify({ text: clean.slice(0, 1200), stream: true }),
+      signal: controller.signal,
+    })
+    if (!response.ok || !response.body) return 'before'
+    const reader = response.body.getReader()
+    let pending = new Uint8Array(0)
+    let headerParsed = false
+    let sampleRate = 24000
+
+    for (;;) {
+      const { done, value } = await reader.read()
+      if (done) break
+      if (generation !== speakGeneration) {
+        controller.abort()
+        break
+      }
+      if (!value || value.length === 0) continue
+      const merged = new Uint8Array(pending.length + value.length)
+      merged.set(pending)
+      merged.set(value, pending.length)
+      pending = merged
+
+      if (!headerParsed) {
+        if (pending.length < 44) continue
+        const view = new DataView(pending.buffer, pending.byteOffset, pending.byteLength)
+        sampleRate = view.getUint32(24, true) || 24000
+        pending = pending.slice(44)
+        headerParsed = true
+      }
+      const evenLength = pending.length - (pending.length % 2)
+      if (evenLength < 2) continue
+      const view = new DataView(pending.buffer, pending.byteOffset, evenLength)
+      const sampleCount = evenLength / 2
+      const samples = new Float32Array(sampleCount)
+      for (let i = 0; i < sampleCount; i += 1) {
+        samples[i] = view.getInt16(i * 2, true) / 32768
+      }
+      pending = pending.slice(evenLength)
+      const buffer = ctx.createBuffer(1, sampleCount, sampleRate)
+      buffer.getChannelData(0).set(samples)
+      const source = ctx.createBufferSource()
+      source.buffer = buffer
+      source.connect(ctx.destination)
+      const when = Math.max(ctx.currentTime + 0.03, nextStart)
+      try {
+        source.start(when)
+      } catch {
+        continue
+      }
+      nextStart = when + buffer.duration
+      scheduled = true
+      scheduledSources.push(source)
+      source.onended = () => {
+        scheduledSources = scheduledSources.filter((item) => item !== source)
+      }
+    }
+  } catch {
+    return scheduled ? 'mid' : 'before'
+  } finally {
+    clearTimeout(killer)
+    if (activeStreamController === controller) activeStreamController = null
+  }
+  if (!scheduled) return 'before'
+  if (generation !== speakGeneration) return 'mid'
+  const waitMs = Math.max(0, (nextStart - ctx.currentTime) * 1000)
+  if (waitMs > 0) {
+    await new Promise((resolve) => setTimeout(resolve, waitMs))
+  }
+  return generation === speakGeneration ? 'played' : 'mid'
 }
 
 /** Fetch TTS audio for one sentence; resolves a blob URL or null. */
@@ -358,6 +483,13 @@ export function speak(text: string): void {
     clean.match(/[^.!?]+[.!?]+["')\]]*\s*|[^.!?]+$/g)?.map((s) => s.trim()).filter(Boolean) ??
     [clean]
   void (async () => {
+    // Fastest path: stream the whole reply and start playing chunk-by-chunk.
+    const streamed = await speakStreaming(clean, generation).catch(
+      () => 'before' as StreamResult,
+    )
+    if (generation !== speakGeneration) return
+    if (streamed === 'played' || streamed === 'mid') return
+
     let token: string | null = null
     try {
       token = (await auth?.currentUser?.getIdToken()) ?? null
@@ -395,6 +527,16 @@ export function speak(text: string): void {
 
 export function stopSpeaking(): void {
   speakGeneration += 1
+  activeStreamController?.abort()
+  activeStreamController = null
+  for (const source of scheduledSources) {
+    try {
+      source.stop()
+    } catch {
+      /* already ended */
+    }
+  }
+  scheduledSources = []
   stopAudioElement()
   if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
     window.speechSynthesis.cancel()

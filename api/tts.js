@@ -66,15 +66,15 @@ function googleErrorDetail(status, text) {
   }
 }
 
-/** Wrap raw little-endian 16-bit PCM in a WAV container. */
-export function pcmToWav(pcm, sampleRate = 24000) {
+/** WAV header; pass a pcmLength of null for streaming (unknown length). */
+export function wavHeader(sampleRate = 24000, pcmLength = null) {
   const channels = 1
   const bitsPerSample = 16
   const blockAlign = (channels * bitsPerSample) / 8
   const byteRate = sampleRate * blockAlign
-  const buffer = Buffer.alloc(44 + pcm.length)
+  const buffer = Buffer.alloc(44)
   buffer.write('RIFF', 0)
-  buffer.writeUInt32LE(36 + pcm.length, 4)
+  buffer.writeUInt32LE(pcmLength == null ? 0xffffffff : 36 + pcmLength, 4)
   buffer.write('WAVE', 8)
   buffer.write('fmt ', 12)
   buffer.writeUInt32LE(16, 16) // fmt chunk size
@@ -85,9 +85,13 @@ export function pcmToWav(pcm, sampleRate = 24000) {
   buffer.writeUInt16LE(blockAlign, 32)
   buffer.writeUInt16LE(bitsPerSample, 34)
   buffer.write('data', 36)
-  buffer.writeUInt32LE(pcm.length, 40)
-  pcm.copy(buffer, 44)
+  buffer.writeUInt32LE(pcmLength == null ? 0xffffffff : pcmLength, 40)
   return buffer
+}
+
+/** Wrap raw little-endian 16-bit PCM in a WAV container. */
+export function pcmToWav(pcm, sampleRate = 24000) {
+  return Buffer.concat([wavHeader(sampleRate, pcm.length), pcm])
 }
 
 async function verifyToken(token) {
@@ -226,6 +230,172 @@ export async function handleTtsRequest(body, authHeader) {
   })
 }
 
+function writeJson(res, status, payload) {
+  res.writeHead(status, { 'Content-Type': 'application/json' })
+  res.end(JSON.stringify(payload))
+}
+
+/**
+ * Streaming variant: relays Gemini's SSE audio chunks to the client as a
+ * WAV stream (header first, then raw PCM) so playback can start on the
+ * first chunk instead of waiting for the whole utterance to synthesize.
+ * Headers are only sent once the first audio chunk exists, so model/quota
+ * failures can still fall through to the next model+voice combination.
+ */
+export async function streamTtsRequest(body, authHeader, res) {
+  const apiKey = process.env.GEMINI_API_KEY
+  if (!apiKey) {
+    writeJson(res, 503, {
+      error:
+        'Voice is not configured yet. Add GEMINI_API_KEY on the server (Vercel env vars, or .env.local for local dev), then redeploy.',
+    })
+    return
+  }
+  const text = typeof body?.text === 'string' ? body.text.trim() : ''
+  if (!text) {
+    writeJson(res, 400, { error: 'No text to speak.' })
+    return
+  }
+  const token =
+    typeof authHeader === 'string' && authHeader.startsWith('Bearer ')
+      ? authHeader.slice('Bearer '.length)
+      : null
+  if (token) {
+    try {
+      await verifyToken(token)
+    } catch {
+      writeJson(res, 401, { error: 'Your sign-in expired. Sign in again and retry.' })
+      return
+    }
+  }
+
+  const attempts = [
+    ...(preferredAttempt ? [preferredAttempt] : []),
+    ...ttsAttempts().filter(
+      (attempt) =>
+        !preferredAttempt ||
+        attempt.model !== preferredAttempt.model ||
+        attempt.voice !== preferredAttempt.voice,
+    ),
+  ]
+  let lastStatus = 502
+
+  for (const { model, voice } of attempts) {
+    const startedAt = Date.now()
+    let response
+    try {
+      response = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/${model}:streamGenerateContent?alt=sse`,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'x-goog-api-key': apiKey,
+          },
+          body: JSON.stringify({
+            contents: [{ parts: [{ text: text.slice(0, MAX_CHARS) }] }],
+            generationConfig: {
+              responseModalities: ['AUDIO'],
+              speechConfig: {
+                voiceConfig: {
+                  prebuiltVoiceConfig: { voiceName: voice },
+                },
+              },
+            },
+          }),
+        },
+      )
+    } catch (error) {
+      console.error('[tts-stream] fetch failed', error)
+      writeJson(res, 502, { error: 'Could not reach the voice service.' })
+      return
+    }
+
+    if (!response.ok) {
+      const detail = googleErrorDetail(
+        response.status,
+        await response.text().catch(() => ''),
+      )
+      console.error(`[tts-stream] Gemini ${model}/${voice} ${response.status}: ${detail}`)
+      lastStatus = response.status
+      if (/api key not valid|api_key_invalid/i.test(detail)) break
+      if (response.status === 404 || response.status === 400 || response.status === 429) {
+        continue
+      }
+      writeJson(res, 502, { error: `Voice service error (${response.status}).` })
+      return
+    }
+
+    // Relay SSE audio chunks; send WAV headers on the first chunk.
+    const reader = response.body.getReader()
+    const decoder = new TextDecoder()
+    let sseBuffer = ''
+    let headersSent = false
+    let sawAudio = false
+    try {
+      for (;;) {
+        const { done, value } = await reader.read()
+        if (done) break
+        sseBuffer += decoder.decode(value, { stream: true })
+        let newline
+        while ((newline = sseBuffer.indexOf('\n')) >= 0) {
+          const line = sseBuffer.slice(0, newline).trim()
+          sseBuffer = sseBuffer.slice(newline + 1)
+          if (!line.startsWith('data:')) continue
+          const payload = line.slice(5).trim()
+          if (!payload || payload === '[DONE]') continue
+          let part
+          try {
+            const data = JSON.parse(payload)
+            part = (data?.candidates?.[0]?.content?.parts ?? []).find(
+              (candidate) => candidate?.inlineData?.data,
+            )
+          } catch {
+            continue
+          }
+          if (!part) continue
+          const mime = part.inlineData.mimeType || 'audio/L16;rate=24000'
+          const rate = Number(/rate=(\d+)/.exec(mime)?.[1] ?? 24000) || 24000
+          const pcm = Buffer.from(part.inlineData.data, 'base64')
+          if (!headersSent) {
+            res.writeHead(200, {
+              'Content-Type': 'audio/wav',
+              'Cache-Control': 'no-store',
+            })
+            res.write(wavHeader(rate, null))
+            headersSent = true
+          }
+          sawAudio = true
+          res.write(pcm)
+        }
+      }
+    } catch (error) {
+      console.error('[tts-stream] relay failed', error)
+      if (!headersSent) {
+        writeJson(res, 502, { error: 'The voice stream failed.' })
+      } else {
+        res.end()
+      }
+      return
+    }
+
+    if (sawAudio) {
+      preferredAttempt = { model, voice }
+      console.log(
+        `[tts-stream] model=${model} voice=${voice} first-byte-ok in ${Date.now() - startedAt}ms`,
+      )
+      res.end()
+      return
+    }
+    // Stream ended with no audio (e.g. quota message in-band): try next.
+    lastStatus = 502
+  }
+
+  writeJson(res, 502, {
+    error: `Voice service error (${lastStatus}). The voice model may be unavailable for this API key.`,
+  })
+}
+
 function readBody(req) {
   return new Promise((resolve) => {
     if (req.body && typeof req.body === 'object') {
@@ -262,6 +432,10 @@ export default async function handler(req, res) {
     return
   }
   const body = await readBody(req)
+  if (body?.stream === true) {
+    await streamTtsRequest(body, req.headers?.authorization, res)
+    return
+  }
   const { status, contentType, body: payload } = await handleTtsRequest(
     body,
     req.headers?.authorization,
