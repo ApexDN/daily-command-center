@@ -66,6 +66,11 @@
   html {
     color-scheme: dark;
     background: var(--color-obsidian);
+    overflow-x: hidden;
+  }
+
+  #root {
+    min-height: 100dvh;
   }
 
   body {
@@ -193,7 +198,9 @@ label {
   }
 
   .safe-top {
-    padding-top: env(safe-area-inset-top);
+    /* Keep the intended ~20px top padding on phones without a notch
+       (where safe-area is 0), and clear the notch where there is one. */
+    padding-top: max(1.25rem, env(safe-area-inset-top));
   }
 
   .safe-x {

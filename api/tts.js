@@ -40,9 +40,14 @@ function ttsAttempts() {
     'Fenrir',
     'Orus',
   ].filter(Boolean)
+  // Interleave: try each MODEL with the primary voice first (a quota or
+  // outage on one model should fall through to another model immediately),
+  // then alternate voices on the earlier models.
+  const uniqModels = [...new Set(models)]
+  const uniqVoices = [...new Set(voices)]
   const attempts = []
-  for (const model of [...new Set(models)]) {
-    for (const voice of [...new Set(voices)]) {
+  for (const voice of uniqVoices) {
+    for (const model of uniqModels) {
       attempts.push({ model, voice })
       if (attempts.length >= 6) return attempts
     }
@@ -192,8 +197,9 @@ export async function handleTtsRequest(body, authHeader) {
       lastStatus = response.status
       // A bad key will fail every combination — stop early.
       if (/api key not valid|api_key_invalid/i.test(detail)) break
-      // 404 = model gone, 400 = model/voice rejected: try the next combo.
-      if (response.status === 404 || response.status === 400) continue
+      // 404 = model gone, 400 = model/voice rejected, 429 = quota on this
+      // model: try the next combo (another model may have its own quota).
+      if (response.status === 404 || response.status === 400 || response.status === 429) continue
       return json(502, { error: `Voice service error (${response.status}).` })
     }
 

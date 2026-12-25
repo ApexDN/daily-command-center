@@ -174,13 +174,13 @@ export function MobileHome({
   return (
     <div>
       {/* Header: date, title, chat + profile */}
-      <div className="safe-top px-6 pt-5">
+      <div className="safe-top px-4 min-[390px]:px-6 pt-5">
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
             <p className="text-[15px] text-zinc-400">
               {format(selected, 'MMMM d, yyyy')}
             </p>
-            <h1 className="mt-1 text-[36px] font-extrabold leading-none tracking-tight text-white">
+            <h1 className="mt-1 text-[32px] min-[390px]:text-[36px] font-extrabold leading-none tracking-tight text-white">
               {isToday ? 'Today' : format(selected, 'EEEE')}
             </h1>
             <p
@@ -298,9 +298,9 @@ export function MobileHome({
       </div>
 
       {/* Timeline */}
-      <div className="px-6 pt-3">
+      <div className="px-4 min-[390px]:px-6 pt-3">
         {dayBlocks.length === 0 ? (
-          <div className="ml-[52px] rounded-[18px] bg-[#1b1b1f] px-5 py-5">
+          <div className="ml-10 min-[390px]:ml-[52px] rounded-[18px] bg-[#1b1b1f] px-5 py-5">
             <p className="text-[17px] font-bold text-white">Nothing scheduled</p>
             <p className="mt-1 text-[15px] leading-snug text-neutral-400">
               {isToday

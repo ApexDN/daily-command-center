@@ -28,6 +28,9 @@ import { getAuth } from 'firebase-admin/auth'
 function modelCandidates() {
   const list = [
     process.env.GEMINI_MODEL,
+    // Observed live 2026-12-26: this preview lite answered in ~0.7s while
+    // flash-latest/3.8-flash timed out under demand. Fastest first.
+    'gemini-3.1-flash-lite-preview',
     'gemini-3.5-flash-lite',
     'gemini-flash-latest',
     'gemini-3.8-flash',
@@ -207,7 +210,7 @@ function systemPrompt(context) {
     'You can talk naturally AND you can act: return structured actions that the app executes exactly like the owner tapping buttons themselves (create, move, delete, complete, schedule).',
     '',
     'Reply rules:',
-    '- "reply" is 1-3 short plain sentences in a friendly tone. It will be READ ALOUD by text-to-speech, so no markdown, no lists, no URLs.',
+    '- "reply" is 1-2 SHORT plain sentences (max 30 words total) in a friendly tone. It will be READ ALOUD by text-to-speech, so no markdown, no lists, no URLs. Shorter replies are spoken much sooner.',
     '- Always mention what you changed (or are about to change) in the reply.',
     '- Dates: use context.today as day 0. "tomorrow" = today + 1 day, etc. Weekdays: 0=Sunday .. 6=Saturday.',
     '- Default durations when the user does not say: meeting 60 min, call 30 min, anything else 30 min. Times in 24h "HH:mm", dates "yyyy-MM-dd".',
@@ -350,7 +353,7 @@ export async function handleChatRequest(body, authHeader) {
     triedModels.add(model)
     const startedAt = Date.now()
     const controller = new AbortController()
-    const timer = setTimeout(() => controller.abort(), 15000)
+    const timer = setTimeout(() => controller.abort(), 10000)
     let response
     try {
       response = await fetch(
@@ -368,7 +371,7 @@ export async function handleChatRequest(body, authHeader) {
     } catch (error) {
       clearTimeout(timer)
       if (error?.name === 'AbortError') {
-        console.error(`[chat] Gemini ${model} timed out after 15s — trying next`)
+        console.error(`[chat] Gemini ${model} timed out after 10s — trying next`)
         lastStatus = 504
         continue
       }

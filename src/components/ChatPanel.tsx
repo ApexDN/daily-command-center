@@ -21,6 +21,7 @@ import {
   startListening,
   stopSpeaking,
   voiceInputSupported,
+  unlockVoiceAudio,
   voiceOutputSupported,
   warmUpVoice,
 } from '../lib/voice'
@@ -200,6 +201,7 @@ export function ChatPanel({ onClose }: { onClose: () => void }) {
   )
 
   const toggleVoice = () => {
+    unlockVoiceAudio()
     setVoiceOn((previous) => {
       const next = !previous
       localStorage.setItem(VOICE_PREF_KEY, next ? 'on' : 'off')
@@ -275,6 +277,7 @@ export function ChatPanel({ onClose }: { onClose: () => void }) {
 
   const submit = (event: FormEvent) => {
     event.preventDefault()
+    unlockVoiceAudio()
     void sendText(value)
   }
 
@@ -290,6 +293,7 @@ export function ChatPanel({ onClose }: { onClose: () => void }) {
       return
     }
     stopSpeaking()
+    unlockVoiceAudio()
     setError(null)
     const stop = startListening({
       onInterim: (text) => setValue(text),
@@ -316,7 +320,7 @@ export function ChatPanel({ onClose }: { onClose: () => void }) {
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-obsidian/70 backdrop-blur-sm"
+      className="fixed inset-0 z-50 h-dvh bg-obsidian/70 backdrop-blur-sm"
       onMouseDown={(event) => {
         if (event.target === event.currentTarget) {
           stopSpeaking()
@@ -423,7 +427,10 @@ export function ChatPanel({ onClose }: { onClose: () => void }) {
                     key={suggestion}
                     type="button"
                     disabled={thinking}
-                    onClick={() => void sendText(suggestion)}
+                    onClick={() => {
+                      unlockVoiceAudio()
+                      void sendText(suggestion)
+                    }}
                     className="rounded-xl border border-edge bg-navy-elevated px-3 py-2 text-left text-[11px] leading-relaxed text-muted transition-colors hover:border-ice/40 hover:text-ink disabled:opacity-40"
                   >
                     “{suggestion}”

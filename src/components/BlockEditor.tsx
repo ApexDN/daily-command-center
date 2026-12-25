@@ -92,7 +92,7 @@ export function BlockEditor({
     >
       <form
         onSubmit={submit}
-        className="w-full max-w-[430px] animate-rise rounded-[16px] border border-edge bg-navy p-4 shadow-2xl shadow-black/60"
+        className="scroll-thin max-h-[92svh] w-full max-w-[430px] animate-rise overflow-y-auto rounded-[16px] border border-edge bg-navy p-4 shadow-2xl shadow-black/60"
       >
         <div className="mb-4 flex items-center justify-between">
           <div>

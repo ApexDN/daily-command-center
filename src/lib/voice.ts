@@ -178,32 +178,92 @@ function speakWithBrowserVoice(clean: string): void {
   synth.speak(utterance)
 }
 
-let currentAudio: HTMLAudioElement | null = null
-let currentAudioUrl: string | null = null
+let liveObjectUrl: string | null = null
 let speakGeneration = 0
+let voiceAudio: HTMLAudioElement | null = null
+let silentUrl: string | null = null
 
-function stopAudioElement(): void {
-  if (currentAudio) {
-    currentAudio.pause()
-    currentAudio = null
+function getVoiceAudio(): HTMLAudioElement | null {
+  if (typeof Audio === 'undefined') return null
+  if (!voiceAudio) {
+    voiceAudio = new Audio()
+    voiceAudio.preload = 'auto'
   }
-  if (currentAudioUrl) {
-    URL.revokeObjectURL(currentAudioUrl)
-    currentAudioUrl = null
+  return voiceAudio
+}
+
+function silentWavUrl(): string {
+  if (silentUrl) return silentUrl
+  const samples = 100
+  const buffer = new ArrayBuffer(44 + samples * 2)
+  const view = new DataView(buffer)
+  const writeStr = (offset: number, text: string) => {
+    for (let i = 0; i < text.length; i += 1) {
+      view.setUint8(offset + i, text.charCodeAt(i))
+    }
   }
+  writeStr(0, 'RIFF')
+  view.setUint32(4, 36 + samples * 2, true)
+  writeStr(8, 'WAVE')
+  writeStr(12, 'fmt ')
+  view.setUint32(16, 16, true)
+  view.setUint16(20, 1, true)
+  view.setUint16(22, 1, true)
+  view.setUint32(24, 22050, true)
+  view.setUint32(28, 44100, true)
+  view.setUint16(32, 2, true)
+  view.setUint16(34, 16, true)
+  writeStr(36, 'data')
+  view.setUint32(40, samples * 2, true)
+  silentUrl = URL.createObjectURL(new Blob([buffer], { type: 'audio/wav' }))
+  return silentUrl
 }
 
 /**
- * Play one sentence with Gemini TTS. Resolves true only when playback
- * *finishes*, so sentences queue back-to-back with no gaps and no overlap.
+ * MUST be called synchronously inside a user-gesture handler (mic tap,
+ * send tap). Mobile Safari refuses audio playback that does not trace back
+ * to a gesture — playing a silent clip on this persistent element (plus a
+ * silent utterance) unlocks later async playback, which was why voice
+ * replies sometimes made no sound on phones.
  */
-async function speakSentence(sentence: string, generation: number): Promise<boolean> {
-  let token: string | null = null
+export function unlockVoiceAudio(): void {
   try {
-    token = (await auth?.currentUser?.getIdToken()) ?? null
+    const audio = getVoiceAudio()
+    if (audio) {
+      audio.src = silentWavUrl()
+      void audio.play().catch(() => undefined)
+    }
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      const synth = window.speechSynthesis
+      synth.cancel()
+      const utterance = new SpeechSynthesisUtterance(' ')
+      utterance.volume = 0
+      utterance.lang = 'en-US'
+      synth.speak(utterance)
+    }
   } catch {
-    token = null
+    /* unlock is best-effort */
   }
+}
+
+function stopAudioElement(): void {
+  if (voiceAudio) {
+    voiceAudio.pause()
+    voiceAudio.removeAttribute('src')
+    voiceAudio.load()
+  }
+  if (liveObjectUrl) {
+    URL.revokeObjectURL(liveObjectUrl)
+    liveObjectUrl = null
+  }
+}
+
+/** Fetch TTS audio for one sentence; resolves a blob URL or null. */
+async function fetchSentenceAudio(
+  sentence: string,
+  token: string | null,
+  generation: number,
+): Promise<string | null> {
   const controller = new AbortController()
   const timeout = setTimeout(() => controller.abort(), 12000)
   let response: Response
@@ -218,25 +278,33 @@ async function speakSentence(sentence: string, generation: number): Promise<bool
       signal: controller.signal,
     })
   } catch {
-    return false
+    return null
   } finally {
     clearTimeout(timeout)
   }
-  if (!response.ok || generation !== speakGeneration) return false
-
+  if (!response.ok || generation !== speakGeneration) return null
   const blob = await response.blob()
-  if (generation !== speakGeneration || blob.size === 0) return false
-  stopAudioElement()
-  currentAudioUrl = URL.createObjectURL(blob)
-  const audio = new Audio(currentAudioUrl)
-  currentAudio = audio
+  if (generation !== speakGeneration || blob.size === 0) return null
+  return URL.createObjectURL(blob)
+}
+
+/** Play one fetched sentence on the persistent (unlocked) audio element. */
+function playSentenceAudio(
+  url: string,
+  sentence: string,
+  generation: number,
+): Promise<boolean> {
+  const audio = getVoiceAudio()
+  if (!audio) return Promise.resolve(false)
+  if (liveObjectUrl && liveObjectUrl !== url) URL.revokeObjectURL(liveObjectUrl)
+  liveObjectUrl = url
+  audio.src = url
   return new Promise<boolean>((resolve) => {
     let settled = false
     const finish = (ok: boolean) => {
       if (settled) return
       settled = true
       clearTimeout(killer)
-      if (currentAudio === audio) stopAudioElement()
       resolve(ok && generation === speakGeneration)
     }
     // Safety: never hang the queue if `ended` never fires.
@@ -282,18 +350,40 @@ export function speak(text: string): void {
     .trim()
   if (!clean) return
 
-  // Sentence-by-sentence: the first sentence starts playing as soon as its
-  // audio arrives instead of waiting for the whole reply to be synthesized.
+  // Sentence-by-sentence WITH PIPELINING: while sentence N plays, sentence
+  // N+1 is already being synthesized, so there are no silent gaps between
+  // sentences. Fetching strictly one-at-a-time (the old way) inserted a
+  // multi-second TTS wait between every sentence.
   const sentences =
     clean.match(/[^.!?]+[.!?]+["')\]]*\s*|[^.!?]+$/g)?.map((s) => s.trim()).filter(Boolean) ??
     [clean]
   void (async () => {
+    let token: string | null = null
+    try {
+      token = (await auth?.currentUser?.getIdToken()) ?? null
+    } catch {
+      token = null
+    }
+    if (generation !== speakGeneration) return
+    let nextFetch = fetchSentenceAudio(sentences[0], token, generation)
     for (let index = 0; index < sentences.length; index += 1) {
+      const url = await nextFetch
       if (generation !== speakGeneration) return
-      const played = await speakSentence(sentences[index], generation)
+      // Prefetch the NEXT sentence before playing this one.
+      nextFetch =
+        index + 1 < sentences.length
+          ? fetchSentenceAudio(sentences[index + 1], token, generation)
+          : Promise.resolve(null)
+      if (!url) {
+        // Gemini unavailable (no key/offline): browser male voice reads the rest.
+        if ('speechSynthesis' in window) {
+          speakWithBrowserVoice(sentences.slice(index).join(' '))
+        }
+        return
+      }
+      const played = await playSentenceAudio(url, sentences[index], generation)
       if (generation !== speakGeneration) return
       if (!played) {
-        // Gemini unavailable (no key/offline): browser male voice reads the rest.
         if ('speechSynthesis' in window) {
           speakWithBrowserVoice(sentences.slice(index).join(' '))
         }
