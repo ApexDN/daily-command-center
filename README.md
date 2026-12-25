@@ -30,8 +30,10 @@ Built with the **Midnight Obsidian** palette: near-black `#06080F`, deep navy
   with a Web Audio chime that survives tab switches.
 - **Meal builder + macros.** Add meals with time, kcal and protein; check them
   off as you eat and macros roll up. Meals become calendar blocks automatically.
-- **AI chat shell.** A real drawer with persisted messages, deliberately **not**
-  connected to a model yet — no fake replies, no preloaded transcript.
+- **AI chat (Gemini + voice).** Talk or type to Meraki: it creates, moves,
+  deletes and completes tasks/blocks/meals/gym for you, resolves time clashes
+  by value, and reads its replies aloud. The Gemini key stays server-side in
+  `api/chat.js` (see SETUP.md §5).
 - **Email reminders.** A scheduled job warns you 10 minutes before and at the
   start of each block, sent to your inbox via Resend.
 - **Mobile layout.** Bottom tab bar (Today / Calendar / Gym / Meals); the desktop
@@ -102,14 +104,13 @@ npm run lint       # oxlint
 ## Status and next steps
 
 Shipped: empty-first-run UI, Google auth gate, Firestore sync + offline cache,
-meal/gym builders, email reminder job, chat shell, Pages deploy.
+meal/gym builders, email-actions reminder job, Gemini voice chat, Pages deploy.
 
 Next:
 
-1. Wire the chat to a model through a serverless function (key stays server-side).
-2. Web Push/FCM for reminders that don't depend on email.
-3. 90-day consistency heatmap from `dailyStats` rollups.
-4. Import the exported JSON back into a cloud account.
+1. Web Push/FCM for reminders that don't depend on email.
+2. 90-day consistency heatmap from `dailyStats` rollups.
+3. Import the exported JSON back into a cloud account.
 
 ## License
 

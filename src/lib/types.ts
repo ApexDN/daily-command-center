@@ -37,6 +37,7 @@ export interface BlockDraft {
   status?: BlockStatus
   todoId?: string
   origin?: string
+  notes?: string
 }
 
 export interface Todo {

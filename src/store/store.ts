@@ -5,6 +5,7 @@ import type {
   Block,
   BlockDraft,
   ChatMessage,
+  ChatRole,
   DayNote,
   MealLog,
   MealTemplate,
@@ -69,7 +70,7 @@ interface Actions {
   addTodo: (
     title: string,
     options?: { priority?: Todo['priority']; estimateMin?: number },
-  ) => void
+  ) => string
   toggleTodo: (id: string) => void
   removeTodo: (id: string) => void
   scheduleTodo: (id: string, start: string, durationMin?: number) => void
@@ -83,7 +84,7 @@ interface Actions {
   saveWorkoutTemplate: (template: WorkoutTemplate) => void
   removeWorkoutTemplate: (id: string) => void
   setSettings: (patch: Partial<Settings>) => void
-  addChatMessage: (text: string) => void
+  addChatMessage: (text: string, role?: ChatRole) => void
   clearChat: () => void
   setNote: (date: string, text: string) => void
   replaceCollection: (key: CollectionKey, rows: unknown[]) => void
@@ -366,7 +367,7 @@ export const useStore = create<Store>()(
 
       addTodo: (title, options) => {
         const trimmed = title.trim()
-        if (!trimmed) return
+        if (!trimmed) return ''
         const todo: Todo = {
           id: uid(),
           title: trimmed,
@@ -376,6 +377,7 @@ export const useStore = create<Store>()(
         }
         set((state) => ({ todos: [todo, ...state.todos] }))
         cloudWrite('todos', todo.id, todo)
+        return todo.id
       },
 
       toggleTodo: (id) => {
@@ -426,13 +428,22 @@ export const useStore = create<Store>()(
         )
         const linked = todo.blockId
           ? state.blocks.find((block) => block.id === todo.blockId)
-          : undefined
+          : state.blocks.find((block) => block.todoId === todo.id)
         if (linked) {
           state.updateBlock(linked.id, {
             start,
             end,
             date: dateKey(start),
           })
+          if (todo.blockId !== linked.id) {
+            const nextTodo: Todo = { ...todo, blockId: linked.id }
+            set((current) => ({
+              todos: current.todos.map((item) =>
+                item.id === id ? nextTodo : item,
+              ),
+            }))
+            cloudWrite('todos', nextTodo.id, nextTodo)
+          }
           return
         }
         const blockId = state.addBlock({
@@ -688,12 +699,12 @@ export const useStore = create<Store>()(
         cloudWrite('settings', 'main', settings)
       },
 
-      addChatMessage: (text) => {
+      addChatMessage: (text, role = 'user') => {
         const trimmed = text.trim()
         if (!trimmed) return
         const message: ChatMessage = {
           id: uid(),
-          role: 'user',
+          role,
           text: trimmed,
           createdAt: new Date().toISOString(),
         }

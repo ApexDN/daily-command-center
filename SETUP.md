@@ -134,15 +134,51 @@ Notes:
 
 ---
 
-## 5. AI chat (shell only)
+## 5. AI chat (Gemini + voice)
 
-The chat drawer stores messages in `users/{uid}/chat` and **does not generate
-replies** — there is no model and no fake assistant. Wire it later with:
+The chat drawer is fully wired: tap the **mic** to talk, Meraki transcribes
+you (browser Speech Recognition), sends the message plus your next 14 days of
+blocks/tasks (and meal/workout templates) to `api/chat.js`, and Gemini replies
+with text **and structured actions** — create/move/delete/complete/schedule
+tasks, blocks, meals, gym, notes — which the app executes through the same
+store as manual taps (so everything syncs to Firestore and supports Undo).
+Replies are **read aloud** when the speaker toggle is on (browser
+`speechSynthesis`, free). On a time clash the AI keeps the more valuable item
+and moves the other, explaining the decision in its reply.
 
-1. A serverless function (Vercel) that holds the provider key — never ship the
-   key in the Vite bundle.
-2. Read recent `chat` docs + the day's `blocks`/`todos` as context.
-3. Write the assistant message back to `users/{uid}/chat`.
+One-time setup — the key is **server-only**, never in the browser bundle:
+
+1. Create a free key at <https://aistudio.google.com/apikey>.
+2. **Local dev:** add to `.env.local` (the Vite dev server mounts the same
+   endpoint at `/api/chat`, so plain `npm run dev` works):
+
+   ```dotenv
+   GEMINI_API_KEY=AIza...
+   # optional: GEMINI_MODEL=gemini-2.5-flash
+   ```
+
+3. **Deployed (Vercel):** Project → Settings → Environment Variables →
+   add `GEMINI_API_KEY` (Production + Preview), then **redeploy**.
+   Do **not** commit it to `.env.production` or any `VITE_*` variable.
+4. GitHub Pages is a static host with no server — AI chat only works on the
+   Vercel (or local-dev) deployment. Without a key the endpoint returns a
+   clear “AI is not configured yet” message and the rest of the app is
+   unaffected.
+
+Notes:
+
+- Voice *input* needs Chrome (Android/desktop) for full support; iPhone
+  Safari speech recognition depends on the network/browser.
+- Voice *output* (the AI talking back) uses Gemini TTS (`api/tts.js`) with
+  the mature male voice **Charon** — clear and natural, same server key, no
+  extra setup. Change with `GEMINI_TTS_VOICE` (other male voices: `Fenrir`,
+  `Orus`, `Puck`) or `GEMINI_TTS_MODEL`. If the TTS call fails (no key,
+  offline), speech automatically falls back to the best mature male voice
+  the device's browser `speechSynthesis` offers.
+- Signed-in users' Firebase ID tokens are verified server-side when
+  `FIREBASE_SERVICE_ACCOUNT` is configured; local-mode users send no token.
+- Bound cost/abuse with a quota on the key in Google AI Studio
+  (AI Studio → API keys → set a limit).
 
 ---
 
