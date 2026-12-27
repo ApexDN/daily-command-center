@@ -169,12 +169,20 @@ export async function runReminders({ auth, db, sendEmail, appUrl }) {
 
     const settings = settingsSnap.data()
     const email = (settings.reminderEmail || user.email || '').trim()
-    if (!settings.remindersEnabled || !email) continue
+    if (!settings.remindersEnabled || !email) {
+      console.log(
+        `[reminders] skip uid=${user.uid} enabled=${settings.remindersEnabled ?? false} emailSet=${Boolean(email)}`,
+      )
+      continue
+    }
 
     const timezone = settings.timezone || 'UTC'
     const leads = Array.isArray(settings.leadMinutes)
       ? settings.leadMinutes.map(Number).filter((value) => Number.isFinite(value))
       : [10, 0]
+    console.log(
+      `[reminders] user uid=${user.uid} tz=${timezone} leads=${leads.join(',')}`,
+    )
 
     const keyOf = dateFormatter(timezone)
     const today = keyOf.format(now)
@@ -197,6 +205,9 @@ export async function runReminders({ auth, db, sendEmail, appUrl }) {
       .collection('blocks')
       .where('date', 'in', [today, tomorrow])
       .get()
+    console.log(
+      `[reminders] uid=${user.uid} window=${today}..${tomorrow} blocks=${blocksSnap.size}`,
+    )
 
     const blockById = new Map()
     for (const blockDoc of blocksSnap.docs) {

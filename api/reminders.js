@@ -51,8 +51,10 @@ async function sendEmail({ to, subject, html }) {
 }
 
 export default async function handler(req, res) {
-  // Accept the secret as a header (Apps Script / cron services) or as a
-  // ?key= query param (UptimeRobot free monitors cannot send headers).
+  // Accept the secret as a header (Apps Script / cron services), as a
+  // ?key= query param (UptimeRobot free monitors cannot send headers), or
+  // as `Authorization: Bearer <CRON_SECRET>` (what Vercel Cron sends when
+  // the CRON_SECRET env var is set).
   let queryKey = null
   try {
     queryKey = new URL(req.url, 'https://meraki-six-phi.vercel.app').searchParams.get(
@@ -61,13 +63,23 @@ export default async function handler(req, res) {
   } catch {
     queryKey = null
   }
-  const secret = req.headers['x-cron-secret'] || queryKey
+  const bearer =
+    typeof req.headers.authorization === 'string' &&
+    req.headers.authorization.startsWith('Bearer ')
+      ? req.headers.authorization.slice('Bearer '.length)
+      : null
+  const secret = req.headers['x-cron-secret'] || bearer || queryKey
   if (!process.env.CRON_SECRET || secret !== process.env.CRON_SECRET) {
     return res.status(401).json({ error: 'unauthorized' })
   }
+  const startedAt = Date.now()
   try {
     const { auth, db } = admin()
     const result = await runReminders({ auth, db, sendEmail, appUrl: APP_URL })
+    // Log every run: silent successes made failures invisible in the past.
+    console.log(
+      `[reminders] run ok users=${result.users} sent=${result.sent} in ${Date.now() - startedAt}ms`,
+    )
     return res.status(200).json({ ok: true, ...result })
   } catch (error) {
     console.error('[reminders] failed', error)
