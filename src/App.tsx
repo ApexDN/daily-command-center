@@ -15,6 +15,7 @@ import { addMinutesIso, dateKey, isoAt, nextSlot, todayKey } from './lib/time'
 import type { Block, BlockDraft } from './lib/types'
 import { useStore } from './store/store'
 import { AuthScreen } from './components/AuthScreen'
+import { BackgroundFX } from './components/BackgroundFX'
 import { BlockEditor } from './components/BlockEditor'
 import { Calendar } from './components/Calendar'
 import { ChatPanel } from './components/ChatPanel'
@@ -186,7 +187,8 @@ export default function App() {
             : 'meraki-mobile-dark grid min-h-svh place-items-center bg-obsidian'
         }
       >
-        <div className="flex flex-col items-center gap-3">
+        <BackgroundFX />
+        <div className="relative flex flex-col items-center gap-3">
           <MerakiLogo className="h-8 w-auto text-ink" />
           <p className="text-[10px] uppercase tracking-[0.2em] text-faint">
             Opening Meraki
@@ -254,6 +256,7 @@ export default function App() {
     const selectedDate = previewDate ?? todayKey()
     return (
       <div className="meraki-mobile-dark relative min-h-svh bg-black text-ink">
+        <BackgroundFX />
         <main className="relative z-10 pb-32">
           {tab === 'today' ? (
             <MobileHome
@@ -314,14 +317,7 @@ export default function App() {
 
   return (
     <div className="relative flex min-h-svh flex-col lg:h-svh lg:overflow-hidden">
-      <div
-        aria-hidden
-        className="pointer-events-none fixed inset-0"
-        style={{
-          background:
-            'radial-gradient(900px 520px at 10% -12%, rgba(255,0,85,0.14), transparent 62%), radial-gradient(760px 420px at 96% 2%, rgba(187,239,31,0.08), transparent 60%)',
-        }}
-      />
+      <BackgroundFX />
 
       <TopBar
         onNewBlock={() => openNew()}

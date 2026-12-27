@@ -13,6 +13,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { addDays, format } from 'date-fns'
 import { cn } from '../lib/utils'
+import { BackgroundFX } from './BackgroundFX'
 import { useStore } from '../store/store'
 import { executeChatActions } from '../lib/chatActions'
 import type { ChatAction } from '../lib/chatActions'
@@ -328,6 +329,7 @@ export function ChatPanel({ onClose }: { onClose: () => void }) {
         }
       }}
     >
+      <BackgroundFX />
       <aside className="absolute inset-y-0 right-0 flex w-full max-w-[410px] animate-rise flex-col border-l border-edge bg-navy shadow-2xl shadow-black/60">
         <header className="flex items-center gap-2.5 border-b border-edge/70 px-4 py-3">
           <span className="grid size-8 place-items-center rounded-lg bg-cobalt/15 ring-1 ring-cobalt/40">

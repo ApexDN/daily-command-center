@@ -47,6 +47,43 @@
   }
 }
 
+/* Neon Luxe background drift (transform-only, GPU-friendly) */
+@keyframes drift-a {
+  0% {
+    transform: translate3d(-6%, -4%, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(14%, 10%, 0) scale(1.18);
+  }
+  100% {
+    transform: translate3d(-2%, 18%, 0) scale(0.94);
+  }
+}
+
+@keyframes drift-b {
+  0% {
+    transform: translate3d(4%, 6%, 0) scale(1.05);
+  }
+  50% {
+    transform: translate3d(-12%, -8%, 0) scale(0.92);
+  }
+  100% {
+    transform: translate3d(-4%, -14%, 0) scale(1.15);
+  }
+}
+
+@keyframes drift-c {
+  0%,
+  100% {
+    transform: translate3d(-50%, 0, 0) scale(1);
+    opacity: 0.7;
+  }
+  50% {
+    transform: translate3d(-38%, 10%, 0) scale(1.25);
+    opacity: 1;
+  }
+}
+
 @keyframes rise {
   from {
     opacity: 0;
@@ -142,6 +179,18 @@
   }
   .tabular {
     font-variant-numeric: tabular-nums;
+  }
+  .animate-drift-a {
+    animation: drift-a 24s ease-in-out infinite alternate;
+    will-change: transform;
+  }
+  .animate-drift-b {
+    animation: drift-b 30s ease-in-out infinite alternate;
+    will-change: transform;
+  }
+  .animate-drift-c {
+    animation: drift-c 18s ease-in-out infinite alternate;
+    will-change: transform, opacity;
   }
 }
 

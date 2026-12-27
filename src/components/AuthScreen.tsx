@@ -11,6 +11,7 @@ import type { ReactNode } from 'react'
 import { firebaseConfigured } from '../lib/firebase'
 import { signInWithGoogle } from '../hooks/useAuth'
 import { MerakiLogo } from './Logo'
+import { BackgroundFX } from './BackgroundFX'
 import { Button } from './ui'
 
 export function AuthScreen({ onLocal }: { onLocal: () => void }) {
@@ -33,14 +34,7 @@ export function AuthScreen({ onLocal }: { onLocal: () => void }) {
 
   return (
     <div className="relative grid min-h-svh place-items-center overflow-hidden px-4 py-10">
-      <div
-        aria-hidden
-        className="pointer-events-none absolute inset-0"
-        style={{
-          background:
-            'radial-gradient(900px 520px at 50% -10%, rgba(255,0,85,0.18), transparent 62%), radial-gradient(760px 420px at 90% 90%, rgba(187,239,31,0.08), transparent 60%)',
-        }}
-      />
+      <BackgroundFX />
 
       <div className="relative w-full max-w-[420px] animate-rise">
         <div className="mb-5 flex flex-col items-center gap-2">
