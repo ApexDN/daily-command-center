@@ -386,7 +386,7 @@ export function Calendar({
       )}
     >
       <div className="flex items-center gap-2.5 border-b border-edge/70 px-3 py-2.5">
-        <span className="shrink-0 rounded-md bg-cobalt px-1.5 py-1 text-[9px] font-bold uppercase tracking-[0.08em] text-white shadow-[0_0_14px_rgba(37,99,235,0.4)]">
+        <span className="shrink-0 rounded-md bg-cobalt px-1.5 py-1 text-[9px] font-bold uppercase tracking-[0.08em] text-[#0d0303] shadow-[0_0_14px_rgba(255,0,85,0.4)]">
           {format(days[0], 'MMM')}
         </span>
         <div className="min-w-0">
@@ -407,7 +407,7 @@ export function Calendar({
                   className={cn(
                     'rounded-md px-2 py-1 text-[10px] font-medium capitalize transition-colors',
                     effectiveView === mode
-                      ? 'bg-cobalt/20 text-ice shadow-[inset_0_0_0_1px_rgba(56,189,248,0.2)]'
+                      ? 'bg-cobalt/20 text-ice shadow-[inset_0_0_0_1px_rgba(187,239,31,0.2)]'
                       : 'text-faint hover:text-muted',
                   )}
                 >
@@ -537,11 +537,11 @@ export function Calendar({
                   width: `calc(${100 / days.length}% )`,
                 }}
               >
-                <div className="relative h-px bg-ice/80 shadow-[0_0_10px_rgba(56,189,248,0.5)]">
+                <div className="relative h-px bg-ice/80 shadow-[0_0_10px_rgba(187,239,31,0.5)]">
                   <span className="absolute -left-11 -top-2 rounded bg-ice/15 px-1 py-0.5 font-mono text-[8.5px] text-ice">
                     {format(now, 'HH:mm')}
                   </span>
-                  <span className="absolute -top-[3px] left-0 size-1.5 rounded-full bg-ice shadow-[0_0_8px_rgba(56,189,248,0.8)]" />
+                  <span className="absolute -top-[3px] left-0 size-1.5 rounded-full bg-ice shadow-[0_0_8px_rgba(187,239,31,0.8)]" />
                 </div>
               </div>
             ) : null}

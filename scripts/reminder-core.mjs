@@ -37,45 +37,54 @@ function escapeHtml(value) {
     .replaceAll('"', '&quot;')
 }
 
-function shell(body) {
+function shell(body, preheader = '') {
   return `
-  <div style="background:#06080f;padding:28px 16px;font-family:ui-sans-serif,system-ui,-apple-system,'Segoe UI',sans-serif">
-    <div style="max-width:460px;margin:0 auto;background:#0d1322;border:1px solid #1e293b;border-radius:16px;padding:22px">
+  <div style="background:#0d0303;padding:28px 16px;font-family:ui-sans-serif,system-ui,-apple-system,'Segoe UI',sans-serif">
+    <div style="display:none;max-height:0;overflow:hidden;opacity:0;font-size:1px;line-height:1px;color:#0d0303">${escapeHtml(preheader)}</div>
+    <div style="max-width:460px;margin:0 auto;background:#150606;border:1px solid #3a1d22;border-radius:16px;padding:22px">
       ${body}
     </div>
   </div>`
 }
 
 // Minimal by design: Meraki + title + time + category. Nothing else.
-function timedEmail({ title, time, category }) {
+// Every email carries a plain-text alternative: HTML-only mail is a
+// classic spam-filter trigger and hurts inbox placement.
+function timedEmail({ title, time, category, appUrl }) {
   return {
     subject: `Meraki · ${title}`,
-    html: shell(`
+    text: `Meraki\n\n${title}\n${time} · ${category}${appUrl ? `\n\nOpen Meraki: ${appUrl}` : ''}`,
+    html: shell(
+      `
         <p style="margin:0;font-size:11px;letter-spacing:.22em;color:#64748b;text-transform:uppercase">Meraki</p>
         <p style="margin:8px 0 0;font-size:18px;font-weight:600;color:#f1f5f9">${escapeHtml(title)}</p>
-        <p style="margin:6px 0 0;font-size:13px;color:#94a3b8"><span style="color:#38bdf8;font-family:ui-monospace,SFMono-Regular,Menlo,monospace">${time}</span> · ${escapeHtml(category)}</p>`),
+        <p style="margin:6px 0 0;font-size:13px;color:#94a3b8"><span style="color:#bbef1f;font-family:ui-monospace,SFMono-Regular,Menlo,monospace">${time}</span> · ${escapeHtml(category)}</p>`,
+      `${time} · ${category}`,
+    ),
   }
 }
 
-function blockEmail({ block, timezone }) {
+function blockEmail({ block, timezone, appUrl }) {
   const time = timeFormatter(timezone).format(new Date(Date.parse(block.start)))
   return timedEmail({
     title: block.title,
     time,
     category: block.category || 'block',
+    appUrl,
   })
 }
 
-function taskEmail({ todo, block, timezone }) {
+function taskEmail({ todo, block, timezone, appUrl }) {
   const time = timeFormatter(timezone).format(new Date(Date.parse(block.start)))
   return timedEmail({
     title: todo.title,
     time,
     category: block.category || 'task',
+    appUrl,
   })
 }
 
-function digestEmail({ titles }) {
+function digestEmail({ titles, appUrl }) {
   const items = titles
     .map(
       (title) =>
@@ -84,21 +93,29 @@ function digestEmail({ titles }) {
     .join('')
   return {
     subject: `Meraki · Today's tasks`,
-    html: shell(`
+    text: `Meraki\n\nToday's tasks\n${titles.map((title) => `- ${title}`).join('\n')}${appUrl ? `\n\nOpen Meraki: ${appUrl}` : ''}`,
+    html: shell(
+      `
         <p style="margin:0;font-size:11px;letter-spacing:.22em;color:#64748b;text-transform:uppercase">Meraki</p>
         <p style="margin:8px 0 0;font-size:18px;font-weight:600;color:#f1f5f9">Today's tasks</p>
-        <ul style="margin:14px 0 0;padding-left:18px">${items}</ul>`),
+        <ul style="margin:14px 0 0;padding-left:18px">${items}</ul>`,
+      titles.slice(0, 2).join(' · '),
+    ),
   }
 }
 
-function freeEmail({ nextBlock, timezone }) {
+function freeEmail({ nextBlock, timezone, appUrl }) {
   const time = timeFormatter(timezone).format(new Date(Date.parse(nextBlock.start)))
   return {
     subject: `Meraki · Free time`,
-    html: shell(`
+    text: `Meraki\n\nYou are free now\nNext: ${nextBlock.title} · ${time}${appUrl ? `\n\nOpen Meraki: ${appUrl}` : ''}`,
+    html: shell(
+      `
         <p style="margin:0;font-size:11px;letter-spacing:.22em;color:#64748b;text-transform:uppercase">Meraki</p>
         <p style="margin:8px 0 0;font-size:18px;font-weight:600;color:#f1f5f9">You are free now</p>
-        <p style="margin:6px 0 0;font-size:13px;color:#94a3b8">Next: ${escapeHtml(nextBlock.title)} · <span style="color:#38bdf8;font-family:ui-monospace,SFMono-Regular,Menlo,monospace">${time}</span></p>`),
+        <p style="margin:6px 0 0;font-size:13px;color:#94a3b8">Next: ${escapeHtml(nextBlock.title)} · <span style="color:#bbef1f;font-family:ui-monospace,SFMono-Regular,Menlo,monospace">${time}</span></p>`,
+      `Next: ${nextBlock.title} at ${time}`,
+    ),
   }
 }
 
@@ -135,7 +152,7 @@ export async function runReminders({ auth, db, sendEmail, appUrl }) {
   let sent = 0
   const details = []
 
-  const deliver = async ({ uid, dedupeId, email, subject, html }) => {
+  const deliver = async ({ uid, dedupeId, email, subject, html, text }) => {
     const sendRef = db
       .collection('users')
       .doc(uid)
@@ -144,7 +161,7 @@ export async function runReminders({ auth, db, sendEmail, appUrl }) {
     const already = await sendRef.get()
     if (already.exists) return false
     try {
-      const delivered = await sendEmail({ to: email, subject, html })
+      const delivered = await sendEmail({ to: email, subject, html, text })
       if (delivered) {
         await sendRef.set({
           dedupeId,
@@ -222,13 +239,14 @@ export async function runReminders({ auth, db, sendEmail, appUrl }) {
       if (Number.isFinite(endMs) && endMs < nowMs - 60_000) continue
 
       for (const lead of dueLeads({ startMs, leads, nowMs })) {
-        const { subject, html } = blockEmail({ block, timezone })
+        const { subject, html, text } = blockEmail({ block, timezone, appUrl })
         await deliver({
           uid: user.uid,
           dedupeId: `${blockDoc.id}_${lead}`,
           email,
           subject,
           html,
+          text,
         })
       }
     }
@@ -264,13 +282,14 @@ export async function runReminders({ auth, db, sendEmail, appUrl }) {
         ? nextToday.startMs - prevEnded.endMs >= 15 * 60_000
         : localHour >= 8 && nextToday.startMs - nowMs >= 15 * 60_000
       if (gapOk) {
-        const { subject, html } = freeEmail({ nextBlock: nextToday, timezone })
+        const { subject, html, text } = freeEmail({ nextBlock: nextToday, timezone, appUrl })
         await deliver({
           uid: user.uid,
           dedupeId: `free_${nextToday.id}`,
           email,
           subject,
           html,
+          text,
         })
       }
     }
@@ -296,21 +315,23 @@ export async function runReminders({ auth, db, sendEmail, appUrl }) {
       const startMs = Date.parse(block.start)
       if (!Number.isFinite(startMs)) continue
       for (const lead of dueLeads({ startMs, leads, nowMs })) {
-        const { subject, html } = taskEmail({ todo, block, timezone })
+        const { subject, html, text } = taskEmail({ todo, block, timezone, appUrl })
         await deliver({
           uid: user.uid,
           dedupeId: `todo-${todoDoc.id}_${lead}`,
           email,
           subject,
           html,
+          text,
         })
       }
     }
 
     if (unscheduledTitles.length > 0) {
       if (localHour === 8 && localMinute <= 14) {
-        const { subject, html } = digestEmail({
+        const { subject, html, text } = digestEmail({
           titles: unscheduledTitles,
+          appUrl,
         })
         await deliver({
           uid: user.uid,
@@ -318,6 +339,7 @@ export async function runReminders({ auth, db, sendEmail, appUrl }) {
           email,
           subject,
           html,
+          text,
         })
       }
     }

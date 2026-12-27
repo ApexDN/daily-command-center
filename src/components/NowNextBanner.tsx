@@ -72,7 +72,7 @@ export function NowNextBanner() {
         className="absolute inset-0"
         style={{
           background:
-            'linear-gradient(90deg, rgba(37,99,235,0.20), rgba(13,19,34,0.1) 46%, rgba(56,189,248,0.10))',
+            'linear-gradient(90deg, rgba(255,0,85,0.20), rgba(13,19,34,0.1) 46%, rgba(187,239,31,0.10))',
         }}
       />
       <div className="relative flex items-center gap-3 px-3 py-2.5 sm:gap-5 sm:px-4 lg:gap-7 lg:px-5 lg:py-3">
@@ -163,7 +163,7 @@ export function NowNextBanner() {
       {current ? (
         <div className="absolute inset-x-0 bottom-0 h-[2px] bg-edge/40">
           <div
-            className="h-full bg-gradient-to-r from-cobalt via-[#2563eb] to-ice transition-[width] duration-1000 ease-linear"
+            className="h-full bg-gradient-to-r from-cobalt via-[#ff0055] to-ice transition-[width] duration-1000 ease-linear"
             style={{ width: `${progress * 100}%` }}
           />
         </div>

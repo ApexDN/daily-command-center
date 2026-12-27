@@ -30,8 +30,8 @@ const MAX_CHARS = 1200
 function ttsAttempts() {
   const models = [
     process.env.GEMINI_TTS_MODEL,
-    'gemini-2.5-flash-preview-tts',
     'gemini-3.1-flash-tts-preview',
+    'gemini-2.5-flash-preview-tts',
   ].filter(Boolean)
   const voices = [
     process.env.GEMINI_TTS_VOICE,
@@ -282,6 +282,10 @@ export async function streamTtsRequest(body, authHeader, res) {
 
   for (const { model, voice } of attempts) {
     const startedAt = Date.now()
+    // Bound the wait for the FIRST audio chunk: a hung/overloaded model
+    // must not stall speech for 30s+. Cleared once audio starts flowing.
+    const controller = new AbortController()
+    const firstChunkTimer = setTimeout(() => controller.abort(), 6000)
     let response
     try {
       response = await fetch(
@@ -292,6 +296,7 @@ export async function streamTtsRequest(body, authHeader, res) {
             'Content-Type': 'application/json',
             'x-goog-api-key': apiKey,
           },
+          signal: controller.signal,
           body: JSON.stringify({
             contents: [{ parts: [{ text: text.slice(0, MAX_CHARS) }] }],
             generationConfig: {
@@ -306,12 +311,19 @@ export async function streamTtsRequest(body, authHeader, res) {
         },
       )
     } catch (error) {
+      clearTimeout(firstChunkTimer)
+      if (error?.name === 'AbortError') {
+        console.error(`[tts-stream] Gemini ${model}/${voice} timed out waiting for first chunk — trying next`)
+        lastStatus = 504
+        continue
+      }
       console.error('[tts-stream] fetch failed', error)
       writeJson(res, 502, { error: 'Could not reach the voice service.' })
       return
     }
 
     if (!response.ok) {
+      clearTimeout(firstChunkTimer)
       const detail = googleErrorDetail(
         response.status,
         await response.text().catch(() => ''),
@@ -364,20 +376,24 @@ export async function streamTtsRequest(body, authHeader, res) {
             })
             res.write(wavHeader(rate, null))
             headersSent = true
+            clearTimeout(firstChunkTimer)
           }
           sawAudio = true
           res.write(pcm)
         }
       }
     } catch (error) {
+      clearTimeout(firstChunkTimer)
       console.error('[tts-stream] relay failed', error)
       if (!headersSent) {
-        writeJson(res, 502, { error: 'The voice stream failed.' })
-      } else {
-        res.end()
+        // Nothing reached the client yet — try the next model/voice.
+        lastStatus = 502
+        continue
       }
+      res.end()
       return
     }
+    clearTimeout(firstChunkTimer)
 
     if (sawAudio) {
       preferredAttempt = { model, voice }

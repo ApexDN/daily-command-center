@@ -50,7 +50,7 @@ initializeApp({ credential: cert(account) })
 const auth = getAuth()
 const db = getFirestore()
 
-async function sendEmail({ to, subject, html }) {
+async function sendEmail({ to, subject, html, text }) {
   if (DRY_RUN) {
     console.log(`[dry-run] would email ${to}: ${subject}`)
     return false
@@ -61,7 +61,7 @@ async function sendEmail({ to, subject, html }) {
       Authorization: `Bearer ${RESEND_KEY}`,
       'Content-Type': 'application/json',
     },
-    body: JSON.stringify({ from: FROM, to: [to], subject, html }),
+    body: JSON.stringify({ from: FROM, to: [to], subject, html, text }),
   })
   if (!response.ok) {
     const body = await response.text()

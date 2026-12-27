@@ -319,7 +319,7 @@ export default function App() {
         className="pointer-events-none fixed inset-0"
         style={{
           background:
-            'radial-gradient(900px 520px at 10% -12%, rgba(37,99,235,0.14), transparent 62%), radial-gradient(760px 420px at 96% 2%, rgba(56,189,248,0.08), transparent 60%)',
+            'radial-gradient(900px 520px at 10% -12%, rgba(255,0,85,0.14), transparent 62%), radial-gradient(760px 420px at 96% 2%, rgba(187,239,31,0.08), transparent 60%)',
         }}
       />
 

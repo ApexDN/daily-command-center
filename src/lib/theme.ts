@@ -8,51 +8,56 @@ interface CategoryMeta {
   chip: string
 }
 
+/**
+ * Neon Luxe categories, derived from the palette
+ * (#0D0303 base · #FF0055 pink · #BBEF1F lime · #EFF8FF ice)
+ * plus tints of pink/lime/ice so all five stay distinguishable.
+ */
 export const CATEGORY_META: Record<Category, CategoryMeta> = {
   project: {
     label: 'Project',
-    dot: 'bg-[#3b82f6]',
+    dot: 'bg-[#ff0055]',
     block:
-      'border-[#3b82f6]/30 bg-[#1d4ed8]/25 text-[#d8e6ff] hover:bg-[#1d4ed8]/35',
-    text: 'text-[#93c5fd]',
-    chip: 'border-[#3b82f6]/40 bg-[#1d4ed8]/20 text-[#bfdbfe]',
+      'border-[#ff0055]/40 bg-[#ff0055]/20 text-[#ffd6e4] hover:bg-[#ff0055]/30',
+    text: 'text-[#ff8fb5]',
+    chip: 'border-[#ff0055]/40 bg-[#ff0055]/15 text-[#ffc2d8]',
   },
   gym: {
     label: 'Gym',
-    dot: 'bg-[#38bdf8]',
+    dot: 'bg-[#bbef1f]',
     block:
-      'border-[#38bdf8]/30 bg-[#0284c7]/25 text-[#d7f0ff] hover:bg-[#0284c7]/35',
-    text: 'text-[#7dd3fc]',
-    chip: 'border-[#38bdf8]/40 bg-[#0284c7]/20 text-[#bae6fd]',
+      'border-[#bbef1f]/35 bg-[#bbef1f]/20 text-[#f0ffc4] hover:bg-[#bbef1f]/30',
+    text: 'text-[#d4f75a]',
+    chip: 'border-[#bbef1f]/40 bg-[#bbef1f]/15 text-[#ecffb8]',
   },
   meal: {
     label: 'Meal',
-    dot: 'bg-[#2dd4bf]',
+    dot: 'bg-[#3ef2b6]',
     block:
-      'border-[#2dd4bf]/25 bg-[#0f766e]/25 text-[#ccfbf1] hover:bg-[#0f766e]/35',
-    text: 'text-[#5eead4]',
-    chip: 'border-[#2dd4bf]/35 bg-[#0f766e]/20 text-[#99f6e4]',
+      'border-[#3ef2b6]/35 bg-[#3ef2b6]/20 text-[#d9fff2] hover:bg-[#3ef2b6]/30',
+    text: 'text-[#6ff7cd]',
+    chip: 'border-[#3ef2b6]/40 bg-[#3ef2b6]/15 text-[#c8ffe9]',
   },
   call: {
     label: 'Call',
-    dot: 'bg-[#818cf8]',
+    dot: 'bg-[#ff4d85]',
     block:
-      'border-[#818cf8]/30 bg-[#4338ca]/25 text-[#e0e7ff] hover:bg-[#4338ca]/35',
-    text: 'text-[#a5b4fc]',
-    chip: 'border-[#818cf8]/40 bg-[#4338ca]/20 text-[#c7d2fe]',
+      'border-[#ff4d85]/40 bg-[#ff4d85]/20 text-[#ffd9e7] hover:bg-[#ff4d85]/30',
+    text: 'text-[#ff7aa8]',
+    chip: 'border-[#ff4d85]/40 bg-[#ff4d85]/15 text-[#ffc7da]',
   },
   personal: {
     label: 'Personal',
-    dot: 'bg-[#a78bfa]',
+    dot: 'bg-[#bfe3ff]',
     block:
-      'border-[#a78bfa]/30 bg-[#7c3aed]/20 text-[#ede9fe] hover:bg-[#7c3aed]/30',
-    text: 'text-[#c4b5fd]',
-    chip: 'border-[#a78bfa]/40 bg-[#7c3aed]/20 text-[#ddd6fe]',
+      'border-[#bfe3ff]/35 bg-[#bfe3ff]/15 text-[#eff8ff] hover:bg-[#bfe3ff]/25',
+    text: 'text-[#bfe3ff]',
+    chip: 'border-[#bfe3ff]/40 bg-[#bfe3ff]/15 text-[#dff1ff]',
   },
 }
 
 export const PRIORITY_META = {
-  1: { label: 'High', dot: 'bg-[#fb7185]', text: 'text-[#fda4af]' },
-  2: { label: 'Medium', dot: 'bg-[#38bdf8]', text: 'text-[#7dd3fc]' },
-  3: { label: 'Low', dot: 'bg-[#64748b]', text: 'text-[#94a3b8]' },
+  1: { label: 'High', dot: 'bg-[#ff0055]', text: 'text-[#ff8fb5]' },
+  2: { label: 'Medium', dot: 'bg-[#bbef1f]', text: 'text-[#d4f75a]' },
+  3: { label: 'Low', dot: 'bg-[#74879c]', text: 'text-[#a9b7c9]' },
 } as const

@@ -1,22 +1,22 @@
 @import 'tailwindcss';
 
 @theme {
-  --color-obsidian: #06080f;
-  --color-navy: #0d1322;
-  --color-navy-elevated: #151f38;
-  --color-edge: #1e293b;
-  --color-edge-soft: #16203a;
-  --color-cobalt: #2563eb;
-  --color-ice: #38bdf8;
-  --color-ink: #e6edf8;
-  --color-muted: #8494ad;
-  --color-faint: #56647d;
+  --color-obsidian: #0d0303;
+  --color-navy: #150606;
+  --color-navy-elevated: #221011;
+  --color-edge: #3a1d22;
+  --color-edge-soft: #2a1519;
+  --color-cobalt: #ff0055;
+  --color-ice: #bbef1f;
+  --color-ink: #eff8ff;
+  --color-muted: #a9b7c9;
+  --color-faint: #74879c;
 
-  --color-cat-project: #1d4ed8;
-  --color-cat-gym: #0284c7;
-  --color-cat-meal: #0f766e;
-  --color-cat-call: #4338ca;
-  --color-cat-personal: #7c3aed;
+  --color-cat-project: #cc0044;
+  --color-cat-gym: #bbef1f;
+  --color-cat-meal: #3ef2b6;
+  --color-cat-call: #ff4d85;
+  --color-cat-personal: #bfe3ff;
 
   --font-sans:
     ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica,
@@ -115,7 +115,7 @@
 @layer utilities {
   .scroll-thin {
     scrollbar-width: thin;
-    scrollbar-color: #24314d transparent;
+    scrollbar-color: #3d2226 transparent;
   }
   .scroll-thin::-webkit-scrollbar {
     width: 8px;
@@ -125,13 +125,13 @@
     background: transparent;
   }
   .scroll-thin::-webkit-scrollbar-thumb {
-    background: #24314d;
+    background: #3d2226;
     border-radius: 999px;
     border: 2px solid transparent;
     background-clip: content-box;
   }
   .scroll-thin::-webkit-scrollbar-thumb:hover {
-    background: #2f4065;
+    background: #542f36;
     background-clip: content-box;
   }
   .no-scrollbar {
@@ -154,16 +154,16 @@
  */
 .meraki-mobile-dark {
   color-scheme: dark;
-  --color-obsidian: #000000;
-  --color-navy: #141416;
-  --color-navy-elevated: #1e1e22;
-  --color-edge: #2a2a30;
-  --color-edge-soft: #232329;
-  --color-cobalt: #4a97f2;
-  --color-ice: #4a97f2;
-  --color-ink: #f5f5f7;
-  --color-muted: #a1a1aa;
-  --color-faint: #71717a;
+  --color-obsidian: #0d0303;
+  --color-navy: #150606;
+  --color-navy-elevated: #221011;
+  --color-edge: #3a1d22;
+  --color-edge-soft: #2a1519;
+  --color-cobalt: #ff0055;
+  --color-ice: #ff0055;
+  --color-ink: #eff8ff;
+  --color-muted: #a9b7c9;
+  --color-faint: #74879c;
   --shadow-panel: inset 0 1px 0 rgb(255 255 255 / 0.04), 0 18px 44px -28px rgb(0 0 0 / 0.9);
   --shadow-glow-ice: 0 0 24px rgb(74 151 242 / 0.25);
   --shadow-glow-cobalt: 0 0 24px rgb(74 151 242 / 0.3);

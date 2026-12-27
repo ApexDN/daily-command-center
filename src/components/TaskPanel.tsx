@@ -227,7 +227,7 @@ export function TaskPanel({
         <button
           type="submit"
           aria-label="Add task"
-          className="grid size-9 shrink-0 place-items-center rounded-lg bg-cobalt text-white shadow-[0_0_18px_rgba(37,99,235,0.25)] transition-colors hover:bg-[#2f6ff0]"
+          className="grid size-9 shrink-0 place-items-center rounded-lg bg-cobalt text-[#0d0303] shadow-[0_0_18px_rgba(255,0,85,0.25)] transition-colors hover:bg-[#ff4d85]"
         >
           <Plus className="size-4" strokeWidth={2.4} />
         </button>
@@ -268,7 +268,7 @@ export function TaskPanel({
             'shrink-0 rounded-md px-2 py-1.5 text-[10.5px] font-medium transition-colors',
             previewDate
               ? 'text-faint hover:text-ink'
-              : 'bg-cobalt/20 text-ice shadow-[inset_0_0_0_1px_rgba(56,189,248,0.25)]',
+              : 'bg-cobalt/20 text-ice shadow-[inset_0_0_0_1px_rgba(187,239,31,0.25)]',
           )}
         >
           All
@@ -293,7 +293,7 @@ export function TaskPanel({
                   <button
                     type="button"
                     onClick={() => onCreateOnDate(previewDate)}
-                    className="rounded-lg bg-cobalt px-3 py-1.5 text-[11px] font-medium text-white transition-colors hover:bg-[#2f6ff0]"
+                    className="rounded-lg bg-cobalt px-3 py-1.5 text-[11px] font-medium text-white transition-colors hover:bg-[#ff4d85]"
                   >
                     + Add block this day
                   </button>

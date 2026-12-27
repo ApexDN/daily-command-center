@@ -9,7 +9,7 @@ import type { Block } from '../lib/types'
 import { cn } from '../lib/utils'
 import { useStore } from '../store/store'
 
-const ACCENT = '#4a97f2'
+const ACCENT = '#ff0055'
 
 interface MobileHomeProps {
   selectedDate: string
@@ -66,14 +66,15 @@ function TimelineCard({
       className={cn(
         'min-w-0 flex-1 text-left transition-transform active:scale-[0.99]',
         active
-          ? 'rounded-[22px] bg-[#4a97f2] px-5 py-4 shadow-[0_16px_32px_-16px_rgba(74,151,242,0.65)]'
-          : 'rounded-[18px] bg-[#1b1b1f] px-5 py-3.5',
+          ? 'rounded-[22px] bg-[#ff0055] px-5 py-4 shadow-[0_16px_32px_-16px_rgba(255,0,85,0.65)]'
+          : 'rounded-[18px] bg-[#1a0809] px-5 py-3.5',
       )}
     >
       <span className="flex items-baseline justify-between gap-3">
         <span
           className={cn(
-            'text-[17px] font-bold leading-tight text-white',
+            'text-[17px] font-bold leading-tight',
+            active ? 'text-[#0d0303]' : 'text-[#eff8ff]',
             done && !active && 'text-neutral-400 line-through',
             done && active && 'line-through opacity-80',
           )}
@@ -83,7 +84,7 @@ function TimelineCard({
         <span
           className={cn(
             'shrink-0 text-[15px]',
-            active ? 'text-white/85' : 'text-neutral-400',
+            active ? 'text-[#0d0303]/80' : 'text-neutral-400',
           )}
         >
           {format(parseISO(block.start), 'h:mm a')}
@@ -92,17 +93,17 @@ function TimelineCard({
       <span
         className={cn(
           'mt-1 block text-[15px] leading-snug line-clamp-2',
-          active ? 'text-white/85' : 'text-neutral-400',
+          active ? 'text-[#0d0303]/80' : 'text-neutral-400',
         )}
       >
         {subtitle}
       </span>
       {active ? (
         <span className="mt-3.5 flex items-center justify-between gap-3">
-          <span className="rounded-full bg-white/20 px-2.5 py-1 text-[11px] font-medium text-white">
+          <span className="rounded-full bg-white/25 px-2.5 py-1 text-[11px] font-medium text-[#0d0303]">
             {meta.label} · {formatRange(block.start, block.end)}
           </span>
-          <span className="grid size-11 shrink-0 place-items-center rounded-2xl bg-white text-[#4a97f2] shadow-sm">
+          <span className="grid size-11 shrink-0 place-items-center rounded-2xl bg-white text-[#ff0055] shadow-sm">
             <Sparkles className="size-5" />
           </span>
         </span>
@@ -196,7 +197,7 @@ export function MobileHome({
                   syncFailed
                     ? 'bg-rose-400'
                     : mode === 'cloud'
-                      ? 'bg-[#4a97f2]'
+                      ? 'bg-[#ff0055]'
                       : 'bg-neutral-300',
                 )}
               />
@@ -208,7 +209,7 @@ export function MobileHome({
               type="button"
               onClick={onOpenChat}
               aria-label="Open AI chat"
-              className="grid size-10 place-items-center rounded-full border border-white/10 bg-[#1c1c1e] text-zinc-400 shadow-sm transition-colors hover:text-[#4a97f2]"
+              className="grid size-10 place-items-center rounded-full border border-white/10 bg-[#1f0d10] text-zinc-400 shadow-sm transition-colors hover:text-[#ff0055]"
             >
               <MessageSquare className="size-[18px]" />
             </button>
@@ -220,8 +221,8 @@ export function MobileHome({
               className={cn(
                 'grid size-10 place-items-center rounded-full text-[13px] font-bold shadow-sm transition-colors',
                 initial
-                  ? 'bg-[#4a97f2] text-white'
-                  : 'border border-white/10 bg-[#1c1c1e] text-zinc-400',
+                  ? 'bg-[#ff0055] text-[#0d0303]'
+                  : 'border border-white/10 bg-[#1f0d10] text-zinc-400',
               )}
             >
               {initial ?? <UserRound className="size-[18px]" />}
@@ -258,7 +259,7 @@ export function MobileHome({
                   className={cn(
                     'text-[15px]',
                     selectedDay
-                      ? 'font-semibold text-[#4a97f2]'
+                      ? 'font-semibold text-[#ff0055]'
                       : 'text-zinc-500',
                   )}
                 >
@@ -268,7 +269,7 @@ export function MobileHome({
                   className={cn(
                     'mt-1 text-[17px] leading-none',
                     selectedDay
-                      ? 'font-semibold text-[#4a97f2]'
+                      ? 'font-semibold text-[#ff0055]'
                       : dayIsToday
                         ? 'font-semibold text-white'
                         : 'text-zinc-300',
@@ -278,7 +279,7 @@ export function MobileHome({
                 </span>
                 <span className="mt-1.5 grid h-2 place-items-center">
                   {selectedDay ? (
-                    <span className="size-1.5 rounded-full bg-[#4a97f2]" />
+                    <span className="size-1.5 rounded-full bg-[#ff0055]" />
                   ) : dayIsToday ? (
                     <span className="size-1.5 rounded-full bg-zinc-600" />
                   ) : null}
@@ -300,7 +301,7 @@ export function MobileHome({
       {/* Timeline */}
       <div className="px-4 min-[390px]:px-6 pt-3">
         {dayBlocks.length === 0 ? (
-          <div className="ml-10 min-[390px]:ml-[52px] rounded-[18px] bg-[#1b1b1f] px-5 py-5">
+          <div className="ml-10 min-[390px]:ml-[52px] rounded-[18px] bg-[#1a0809] px-5 py-5">
             <p className="text-[17px] font-bold text-white">Nothing scheduled</p>
             <p className="mt-1 text-[15px] leading-snug text-neutral-400">
               {isToday
@@ -310,7 +311,7 @@ export function MobileHome({
             <button
               type="button"
               onClick={() => onCreateOnDate(selectedDate)}
-              className="mt-3.5 inline-flex items-center gap-1.5 rounded-full bg-[#4a97f2] px-4 py-2 text-[13px] font-semibold text-white shadow-[0_10px_24px_-10px_rgba(74,151,242,0.7)] transition-transform active:scale-95"
+              className="mt-3.5 inline-flex items-center gap-1.5 rounded-full bg-[#ff0055] px-4 py-2 text-[13px] font-semibold text-white shadow-[0_10px_24px_-10px_rgba(255,0,85,0.7)] transition-transform active:scale-95"
             >
               <Plus className="size-4" strokeWidth={2.6} />
               Add block
@@ -320,7 +321,7 @@ export function MobileHome({
           <div className="relative">
             <div
               aria-hidden
-              className="absolute bottom-6 left-[15px] top-6 w-[2px] rounded-full bg-[#8ab6f2]/80"
+              className="absolute bottom-6 left-[15px] top-6 w-[2px] rounded-full bg-[#bbef1f]/80"
             />
             <div className="flex flex-col gap-4">
               {dayBlocks.map((block) => {
@@ -333,10 +334,10 @@ export function MobileHome({
                           className="grid size-[22px] place-items-center rounded-full border-2 bg-black"
                           style={{ borderColor: ACCENT }}
                         >
-                          <span className="size-2.5 rounded-full bg-[#4a97f2]" />
+                          <span className="size-2.5 rounded-full bg-[#ff0055]" />
                         </span>
                       ) : (
-                        <span className="size-4 rounded-full border-2 border-[#8ab6f2] bg-black" />
+                        <span className="size-4 rounded-full border-2 border-[#bbef1f] bg-black" />
                       )}
                     </span>
                     <TimelineCard block={block} active={active} onEdit={onEditBlock} />

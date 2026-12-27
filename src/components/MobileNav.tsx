@@ -46,7 +46,7 @@ export function MobileNav({
             onClick={onNew}
             aria-label="New block"
             title="New block"
-            className="-mt-7 grid size-14 place-items-center rounded-[20px] bg-[#4a97f2] text-white shadow-[0_12px_28px_-8px_rgba(74,151,242,0.65)] transition-transform active:scale-95"
+            className="-mt-7 grid size-14 place-items-center rounded-[20px] bg-[#ff0055] text-[#0d0303] shadow-[0_12px_28px_-8px_rgba(255,0,85,0.65)] transition-transform active:scale-95"
           >
             <Plus className="size-7" strokeWidth={2.6} />
           </button>
@@ -92,11 +92,11 @@ function NavButton({
       aria-pressed={active}
       className={cn(
         'flex flex-col items-center gap-1 py-1 text-[10px] font-medium transition-colors',
-        active ? 'text-[#4a97f2]' : 'text-zinc-500 hover:text-zinc-300',
+        active ? 'text-[#ff0055]' : 'text-zinc-500 hover:text-zinc-300',
       )}
     >
       {id === 'today' && active ? (
-        <span className="grid size-8 place-items-center rounded-full bg-[#4a97f2] text-white shadow-[0_8px_18px_-6px_rgba(74,151,242,0.7)]">
+        <span className="grid size-8 place-items-center rounded-full bg-[#ff0055] text-[#0d0303] shadow-[0_8px_18px_-6px_rgba(255,0,85,0.7)]">
           {children}
         </span>
       ) : (

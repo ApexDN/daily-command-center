@@ -154,7 +154,7 @@ export function TopBar({
         <button
           type="button"
           onClick={onNewBlock}
-          className="inline-flex h-7 items-center justify-center gap-1.5 rounded-lg bg-cobalt px-2.5 text-[11px] font-medium text-white shadow-[0_0_20px_rgba(37,99,235,0.28)] transition-colors hover:bg-[#2f6ff0] active:bg-[#1d4ed8] sm:h-8 sm:px-3"
+          className="inline-flex h-7 items-center justify-center gap-1.5 rounded-lg bg-cobalt px-2.5 text-[11px] font-medium text-white shadow-[0_0_20px_rgba(255,0,85,0.28)] transition-colors hover:bg-[#ff4d85] active:bg-[#cc0044] sm:h-8 sm:px-3"
         >
           <Plus className="size-3.5" strokeWidth={2.6} />
           <span className="hidden xs:inline">New block</span>

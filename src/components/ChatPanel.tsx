@@ -520,7 +520,7 @@ export function ChatPanel({ onClose }: { onClose: () => void }) {
               type="submit"
               aria-label="Send message"
               disabled={!value.trim() || thinking}
-              className="grid size-10 shrink-0 place-items-center rounded-xl bg-cobalt text-white shadow-[0_0_18px_rgba(37,99,235,0.25)] transition-colors hover:bg-[#2f6ff0] disabled:opacity-40"
+              className="grid size-10 shrink-0 place-items-center rounded-xl bg-cobalt text-[#0d0303] shadow-[0_0_18px_rgba(255,0,85,0.25)] transition-colors hover:bg-[#ff4d85] disabled:opacity-40"
             >
               <Send className="size-4" />
             </button>

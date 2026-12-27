@@ -38,7 +38,7 @@ export function AuthScreen({ onLocal }: { onLocal: () => void }) {
         className="pointer-events-none absolute inset-0"
         style={{
           background:
-            'radial-gradient(900px 520px at 50% -10%, rgba(37,99,235,0.18), transparent 62%), radial-gradient(760px 420px at 90% 90%, rgba(56,189,248,0.08), transparent 60%)',
+            'radial-gradient(900px 520px at 50% -10%, rgba(255,0,85,0.18), transparent 62%), radial-gradient(760px 420px at 90% 90%, rgba(187,239,31,0.08), transparent 60%)',
         }}
       />
 

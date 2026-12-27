@@ -398,7 +398,7 @@ export function SettingsPanel({
                   className={cn(
                     'absolute top-0.5 size-3.5 rounded-full transition-all',
                     settings.remindersEnabled
-                      ? 'left-[18px] bg-ice shadow-[0_0_8px_rgba(56,189,248,0.8)]'
+                      ? 'left-[18px] bg-ice shadow-[0_0_8px_rgba(187,239,31,0.8)]'
                       : 'left-0.5 bg-faint',
                   )}
                 />
