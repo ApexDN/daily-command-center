@@ -74,6 +74,20 @@ function TodoRow({ todo }: { todo: Todo }) {
               <span className="text-ice/80">scheduled</span>
             </>
           ) : null}
+          {todo.dueDate ? (
+            <>
+              <span className="text-edge">·</span>
+              <span>due {format(parseISO(todo.dueDate), 'd MMM')}</span>
+            </>
+          ) : null}
+          {todo.source === 'leadpilot' ? (
+            <>
+              <span className="text-edge">·</span>
+              <span className="rounded-full bg-[#ff0055]/15 px-1.5 py-px font-medium text-[#ff8fb5]">
+                from LeadPilot
+              </span>
+            </>
+          ) : null}
         </div>
       </div>
 

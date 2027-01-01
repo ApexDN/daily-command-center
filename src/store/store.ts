@@ -7,6 +7,8 @@ import type {
   ChatMessage,
   ChatRole,
   DayNote,
+  Lead,
+  LeadCall,
   MealLog,
   MealTemplate,
   Settings,
@@ -46,6 +48,8 @@ export type CollectionKey =
   | 'weights'
   | 'chat'
   | 'notes'
+  | 'leads'
+  | 'leadCalls'
 
 interface StoreData {
   syncError: string | null
@@ -58,6 +62,8 @@ interface StoreData {
   weights: WeightEntry[]
   chat: ChatMessage[]
   notes: DayNote[]
+  leads: Lead[]
+  leadCalls: LeadCall[]
   settings: Settings
 }
 
@@ -69,8 +75,18 @@ interface Actions {
   toggleBlockDone: (id: string) => void
   addTodo: (
     title: string,
-    options?: { priority?: Todo['priority']; estimateMin?: number },
+    options?: {
+      priority?: Todo['priority']
+      estimateMin?: number
+      dueDate?: string
+      source?: string
+      sourceRef?: string
+    },
   ) => string
+  updateTodo: (id: string, patch: Partial<Omit<Todo, 'id'>>) => void
+  saveLead: (lead: Lead) => void
+  removeLead: (id: string) => void
+  logLeadCall: (call: LeadCall, leadPatch?: Partial<Lead>) => void
   toggleTodo: (id: string) => void
   removeTodo: (id: string) => void
   scheduleTodo: (id: string, start: string, durationMin?: number) => void
@@ -109,6 +125,8 @@ function emptyData(): StoreData {
     weights: [],
     chat: [],
     notes: [],
+    leads: [],
+    leadCalls: [],
     settings: defaultSettings(),
   }
 }
@@ -136,6 +154,8 @@ const HISTORY_COLLECTIONS: CollectionKey[] = [
   'weights',
   'chat',
   'notes',
+  'leads',
+  'leadCalls',
 ]
 
 function pickSnapshot(source: StoreData): StoreData {
@@ -150,6 +170,8 @@ function pickSnapshot(source: StoreData): StoreData {
     weights: source.weights,
     chat: source.chat,
     notes: source.notes,
+    leads: source.leads,
+    leadCalls: source.leadCalls,
     settings: source.settings,
   }
 }
@@ -165,6 +187,8 @@ function sameSnapshot(a: StoreData, b: StoreData): boolean {
     a.weights === b.weights &&
     a.chat === b.chat &&
     a.notes === b.notes &&
+    a.leads === b.leads &&
+    a.leadCalls === b.leadCalls &&
     a.settings === b.settings
   )
 }
@@ -373,6 +397,9 @@ export const useStore = create<Store>()(
           title: trimmed,
           priority: options?.priority ?? 2,
           estimateMin: options?.estimateMin ?? 45,
+          dueDate: options?.dueDate,
+          source: options?.source,
+          sourceRef: options?.sourceRef,
           createdAt: new Date().toISOString(),
         }
         set((state) => ({ todos: [todo, ...state.todos] }))
@@ -409,6 +436,72 @@ export const useStore = create<Store>()(
 
         cloudWrite('todos', nextTodo.id, nextTodo)
         if (nextBlock) cloudWrite('blocks', nextBlock.id, nextBlock)
+        // LeadPilot link: completing the callback task in Meraki clears the
+        // lead's follow-up there (and un-completing restores callback state).
+        if (target.source === 'leadpilot' && target.sourceRef) {
+          const lead = get().leads.find((item) => item.id === target.sourceRef)
+          if (lead) {
+            const nextLead: Lead = done
+              ? {
+                  ...lead,
+                  status: lead.status === 'callback' ? 'called' : lead.status,
+                  nextFollowUpDate: undefined,
+                  nextFollowUpTime: undefined,
+                  followUpNote: undefined,
+                  updatedAt: new Date().toISOString(),
+                }
+              : { ...lead, status: 'callback', updatedAt: new Date().toISOString() }
+            set((state) => ({
+              leads: state.leads.map((item) => (item.id === lead.id ? nextLead : item)),
+            }))
+            cloudWrite('leads', nextLead.id, nextLead)
+          }
+        }
+      },
+
+      updateTodo: (id, patch) => {
+        const existing = get().todos.find((todo) => todo.id === id)
+        if (!existing) return
+        const next: Todo = { ...existing, ...patch }
+        set((state) => ({
+          todos: state.todos.map((todo) => (todo.id === id ? next : todo)),
+        }))
+        cloudWrite('todos', next.id, next)
+      },
+
+      saveLead: (lead) => {
+        const exists = get().leads.some((item) => item.id === lead.id)
+        set((state) => ({
+          leads: exists
+            ? state.leads.map((item) => (item.id === lead.id ? lead : item))
+            : [lead, ...state.leads],
+        }))
+        cloudWrite('leads', lead.id, lead)
+      },
+
+      removeLead: (id) => {
+        const calls = get().leadCalls.filter((call) => call.leadId === id)
+        set((state) => ({
+          leads: state.leads.filter((item) => item.id !== id),
+          leadCalls: state.leadCalls.filter((call) => call.leadId !== id),
+        }))
+        cloudDelete('leads', id)
+        for (const call of calls) cloudDelete('leadCalls', call.id)
+      },
+
+      logLeadCall: (call, leadPatch) => {
+        const lead = get().leads.find((item) => item.id === call.leadId)
+        const nextLead: Lead | undefined = lead
+          ? { ...lead, ...leadPatch, id: lead.id, updatedAt: new Date().toISOString() }
+          : undefined
+        set((state) => ({
+          leadCalls: [call, ...state.leadCalls],
+          leads: nextLead
+            ? state.leads.map((item) => (item.id === lead!.id ? nextLead : item))
+            : state.leads,
+        }))
+        cloudWrite('leadCalls', call.id, call)
+        if (nextLead) cloudWrite('leads', nextLead.id, nextLead)
       },
 
       removeTodo: (id) => {
@@ -768,6 +861,12 @@ export const useStore = create<Store>()(
           case 'notes':
             set({ notes: rows as DayNote[] })
             break
+          case 'leads':
+            set({ leads: rows as Lead[] })
+            break
+          case 'leadCalls':
+            set({ leadCalls: rows as LeadCall[] })
+            break
         }
       },
 
@@ -825,6 +924,8 @@ export const useStore = create<Store>()(
         weights: state.weights,
         chat: state.chat,
         notes: state.notes,
+        leads: state.leads,
+        leadCalls: state.leadCalls,
         settings: state.settings,
       }),
     },

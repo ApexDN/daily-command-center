@@ -26,6 +26,10 @@ export interface Block {
   /** Stable key for blocks materialized from a routine (`gym:<id>`, `meal:<id>`). */
   origin?: string
   notes?: string
+  /** Cross-app origin, e.g. `leadpilot` when created from the LeadPilot web app. */
+  source?: string
+  /** Id of the source record (lead id when source is leadpilot). */
+  sourceRef?: string
 }
 
 export interface BlockDraft {
@@ -38,6 +42,8 @@ export interface BlockDraft {
   todoId?: string
   origin?: string
   notes?: string
+  source?: string
+  sourceRef?: string
 }
 
 export interface Todo {
@@ -49,6 +55,53 @@ export interface Todo {
   blockId?: string
   doneAt?: string
   createdAt: string
+  /** Cross-app origin, e.g. `leadpilot`. */
+  source?: string
+  /** Lead id when source is leadpilot. */
+  sourceRef?: string
+}
+
+/** Freelance lead tracked in LeadPilot (shared Firestore: users/{uid}/leads). */
+export type LeadStatus =
+  | 'new'
+  | 'called'
+  | 'interested'
+  | 'callback'
+  | 'won'
+  | 'lost'
+  | 'no_answer'
+  | 'not_reachable'
+
+export interface Lead {
+  id: string
+  businessName: string
+  businessType?: string
+  phone?: string
+  address?: string
+  area?: string
+  mapsUrl?: string
+  hasWebsite?: 'yes' | 'no' | 'unknown'
+  websiteUrl?: string
+  status: LeadStatus
+  notes?: string
+  nextFollowUpDate?: string
+  nextFollowUpTime?: string
+  followUpNote?: string
+  merakiTodoId?: string
+  merakiBlockId?: string
+  lastCalledAt?: string
+  createdAt: string
+  updatedAt: string
+}
+
+export interface LeadCall {
+  id: string
+  leadId: string
+  calledAt: string
+  outcome: string
+  note?: string
+  nextFollowUpDate?: string
+  nextFollowUpTime?: string
 }
 
 export interface MealTemplate {

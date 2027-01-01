@@ -1,6 +1,6 @@
 import { useStore } from '../store/store'
 import { CATEGORIES } from './types'
-import type { Category } from './types'
+import type { Category, Lead, LeadStatus } from './types'
 import { addMinutesIso, fromDateAndTime } from './time'
 import { uid } from './utils'
 
@@ -39,6 +39,23 @@ export interface ChatAction {
   setKey?: string
   kg?: number
   todoId?: string
+  // LeadPilot (freelance leads) fields
+  businessName?: string
+  businessType?: string
+  phone?: string
+  address?: string
+  area?: string
+  mapsUrl?: string
+  hasWebsite?: string
+  websiteUrl?: string
+  outcome?: string
+  note?: string
+  nextFollowUpDate?: string
+  nextFollowUpTime?: string
+  followUpNote?: string
+  leadId?: string
+  source?: string
+  sourceRef?: string
 }
 
 export interface ActionResult {
@@ -77,6 +94,149 @@ function actionStart(action: ChatAction): string | null {
 
 function durationOf(action: ChatAction, fallback: number): number {
   return clampDuration(action.durationMin ?? action.duration ?? action.minutes, fallback)
+}
+
+const LEAD_STATUSES: LeadStatus[] = [
+  'new',
+  'called',
+  'interested',
+  'callback',
+  'won',
+  'lost',
+  'no_answer',
+  'not_reachable',
+]
+
+function leadStatusOf(value: unknown): LeadStatus | undefined {
+  return LEAD_STATUSES.includes(value as LeadStatus) ? (value as LeadStatus) : undefined
+}
+
+function findLead(action: ChatAction): Lead | undefined {
+  const store = useStore.getState()
+  const id = action.leadId ?? action.id
+  if (id) {
+    const byId = store.leads.find((lead) => lead.id === id)
+    if (byId) return byId
+  }
+  const name = (action.businessName ?? action.title ?? action.name ?? '').trim().toLowerCase()
+  if (!name) return undefined
+  return (
+    store.leads.find((lead) => lead.businessName.toLowerCase() === name) ??
+    store.leads.find((lead) => lead.businessName.toLowerCase().includes(name))
+  )
+}
+
+/**
+ * Creates (or moves) the Meraki task + calendar block for a lead callback.
+ * Labelled with source/sourceRef so the Tasks tab shows a "from LeadPilot"
+ * badge and the calendar shows it on the callback day (reminders fire too).
+ */
+export function scheduleLeadCallback(
+  lead: Lead,
+  date: string,
+  time: string | undefined,
+  note?: string,
+): Lead {
+  const store = useStore.getState()
+  const safeTime = time && TIME_RE.test(time) ? time : '10:00'
+  const start = fromDateAndTime(date, safeTime)
+  const end = addMinutesIso(start, 15)
+  const title = `Call back: ${lead.businessName}${lead.phone ? ` (${lead.phone})` : ''}`
+  const followUpNote = note ?? lead.followUpNote
+
+  const existingTodo = lead.merakiTodoId
+    ? store.todos.find((todo) => todo.id === lead.merakiTodoId)
+    : undefined
+  let todoId = existingTodo?.id
+  let blockId = lead.merakiBlockId ?? existingTodo?.blockId
+
+  if (existingTodo && !existingTodo.doneAt) {
+    store.updateTodo(todoId!, {
+      title,
+      dueDate: date,
+      source: 'leadpilot',
+      sourceRef: lead.id,
+    })
+    store.scheduleTodo(todoId!, start, 15)
+    const block = blockId ? store.blocks.find((item) => item.id === blockId) : undefined
+    if (block) {
+      store.updateBlock(block.id, {
+        title,
+        category: 'call',
+        notes: followUpNote,
+        source: 'leadpilot',
+        sourceRef: lead.id,
+      })
+      blockId = block.id
+    } else {
+      blockId = store.addBlock({
+        title,
+        category: 'call',
+        start,
+        end,
+        notes: followUpNote,
+        todoId,
+        source: 'leadpilot',
+        sourceRef: lead.id,
+      })
+      store.updateTodo(todoId!, { blockId })
+    }
+  } else {
+    todoId = store.addTodo(title, {
+      priority: 1,
+      estimateMin: 15,
+      dueDate: date,
+      source: 'leadpilot',
+      sourceRef: lead.id,
+    })
+    blockId = store.addBlock({
+      title,
+      category: 'call',
+      start,
+      end,
+      notes: followUpNote,
+      todoId,
+      source: 'leadpilot',
+      sourceRef: lead.id,
+    })
+    store.updateTodo(todoId, { blockId })
+  }
+
+  const next: Lead = {
+    ...lead,
+    status: 'callback',
+    nextFollowUpDate: date,
+    nextFollowUpTime: safeTime,
+    followUpNote,
+    merakiTodoId: todoId,
+    merakiBlockId: blockId,
+    updatedAt: new Date().toISOString(),
+  }
+  store.saveLead(next)
+  return next
+}
+
+function leadPatchFromAction(action: ChatAction): Partial<Lead> {
+  const patch: Partial<Lead> = {}
+  const status = leadStatusOf(action.status)
+  if (status) patch.status = status
+  if (typeof action.phone === 'string') patch.phone = action.phone
+  if (typeof action.notes === 'string') patch.notes = action.notes
+  if (typeof action.address === 'string') patch.address = action.address
+  if (typeof action.area === 'string') patch.area = action.area
+  if (typeof action.mapsUrl === 'string') patch.mapsUrl = action.mapsUrl
+  if (typeof action.websiteUrl === 'string') patch.websiteUrl = action.websiteUrl
+  if (typeof action.businessType === 'string') patch.businessType = action.businessType
+  if (
+    action.hasWebsite === 'yes' ||
+    action.hasWebsite === 'no' ||
+    action.hasWebsite === 'unknown'
+  ) {
+    patch.hasWebsite = action.hasWebsite
+  }
+  const name = (action.businessName ?? '').trim()
+  if (name) patch.businessName = name
+  return patch
 }
 
 export function executeChatActions(actions: ChatAction[]): ActionResult {
@@ -383,6 +543,170 @@ export function executeChatActions(actions: ChatAction[]): ActionResult {
         case 'clear_chat': {
           store.clearChat()
           applied.push('Cleared chat')
+          break
+        }
+
+        case 'create_lead': {
+          const businessName = (action.businessName ?? action.title ?? action.name ?? '').trim()
+          if (!businessName) {
+            skipped.push('create lead (missing business name)')
+            break
+          }
+          const now = new Date().toISOString()
+          const callbackDate =
+            typeof action.nextFollowUpDate === 'string' && DATE_RE.test(action.nextFollowUpDate)
+              ? action.nextFollowUpDate
+              : typeof action.date === 'string' && DATE_RE.test(action.date)
+                ? action.date
+                : undefined
+          const lead: Lead = {
+            id: uid(),
+            businessName,
+            businessType: action.businessType,
+            phone: action.phone,
+            address: action.address,
+            area: action.area,
+            mapsUrl: action.mapsUrl,
+            hasWebsite:
+              action.hasWebsite === 'yes' ||
+              action.hasWebsite === 'no' ||
+              action.hasWebsite === 'unknown'
+                ? action.hasWebsite
+                : 'unknown',
+            websiteUrl: action.websiteUrl,
+            status: leadStatusOf(action.status) ?? (callbackDate ? 'callback' : 'new'),
+            notes: action.notes ?? action.note,
+            nextFollowUpDate: callbackDate,
+            nextFollowUpTime: action.nextFollowUpTime,
+            followUpNote: action.followUpNote ?? action.note,
+            createdAt: now,
+            updatedAt: now,
+          }
+          store.saveLead(lead)
+          if (callbackDate) {
+            scheduleLeadCallback(
+              lead,
+              callbackDate,
+              action.nextFollowUpTime,
+              action.followUpNote ?? action.note,
+            )
+            applied.push(
+              `Added lead “${businessName}” and scheduled its callback for ${callbackDate}`,
+            )
+          } else {
+            applied.push(`Added lead “${businessName}”`)
+          }
+          break
+        }
+
+        case 'update_lead': {
+          const lead = findLead(action)
+          if (!lead) {
+            skipped.push('update lead (lead not found)')
+            break
+          }
+          store.saveLead({
+            ...lead,
+            ...leadPatchFromAction(action),
+            id: lead.id,
+            updatedAt: new Date().toISOString(),
+          })
+          applied.push(`Updated lead “${lead.businessName}”`)
+          break
+        }
+
+        case 'delete_lead': {
+          const lead = findLead(action)
+          if (!lead) {
+            skipped.push('delete lead (lead not found)')
+            break
+          }
+          if (lead.merakiTodoId) store.removeTodo(lead.merakiTodoId)
+          store.removeLead(lead.id)
+          applied.push(`Deleted lead “${lead.businessName}”`)
+          break
+        }
+
+        case 'log_lead_call': {
+          const lead = findLead(action)
+          if (!lead) {
+            skipped.push('log call (lead not found)')
+            break
+          }
+          const outcome = (action.outcome ?? 'called').trim() || 'called'
+          const lowered = outcome.toLowerCase()
+          const status: LeadStatus =
+            leadStatusOf(outcome) ??
+            (/interest/.test(lowered)
+              ? 'interested'
+              : /won|sale|deal|convert|bought/.test(lowered)
+                ? 'won'
+                : /lost|not interested|no thanks|reject/.test(lowered)
+                  ? 'lost'
+                  : /no answer|not reachable|no response/.test(lowered)
+                    ? 'no_answer'
+                    : /callback|call back|later/.test(lowered)
+                      ? 'callback'
+                      : 'called')
+          const callbackDate =
+            typeof action.nextFollowUpDate === 'string' && DATE_RE.test(action.nextFollowUpDate)
+              ? action.nextFollowUpDate
+              : typeof action.date === 'string' && DATE_RE.test(action.date)
+                ? action.date
+                : undefined
+          const now = new Date().toISOString()
+          store.logLeadCall(
+            {
+              id: uid(),
+              leadId: lead.id,
+              calledAt: now,
+              outcome,
+              note: action.note ?? action.notes,
+              nextFollowUpDate: callbackDate,
+              nextFollowUpTime: action.nextFollowUpTime,
+            },
+            {
+              status: callbackDate ? 'callback' : status,
+              lastCalledAt: now,
+            },
+          )
+          if (callbackDate) {
+            const fresh =
+              useStore.getState().leads.find((item) => item.id === lead.id) ?? lead
+            scheduleLeadCallback(
+              fresh,
+              callbackDate,
+              action.nextFollowUpTime,
+              action.followUpNote ?? action.note,
+            )
+            applied.push(
+              `Logged call with “${lead.businessName}” and scheduled callback for ${callbackDate}`,
+            )
+          } else {
+            applied.push(`Logged call with “${lead.businessName}”`)
+          }
+          break
+        }
+
+        case 'schedule_lead_callback': {
+          const lead = findLead(action)
+          const date =
+            typeof action.nextFollowUpDate === 'string' && DATE_RE.test(action.nextFollowUpDate)
+              ? action.nextFollowUpDate
+              : typeof action.date === 'string' && DATE_RE.test(action.date)
+                ? action.date
+                : undefined
+          if (!lead || !date) {
+            skipped.push('schedule callback (lead or date missing)')
+            break
+          }
+          scheduleLeadCallback(
+            lead,
+            date,
+            action.nextFollowUpTime ?? action.time,
+            action.followUpNote ?? action.note ?? action.notes,
+          )
+          applied.push(`Scheduled callback with “${lead.businessName}” for ${date}`)
           break
         }
 

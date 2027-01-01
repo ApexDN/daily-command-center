@@ -31,13 +31,13 @@ import { auth } from '../lib/firebase'
 
 const VOICE_PREF_KEY = 'meraki-chat-voice'
 
-import type { Block, Todo } from '../lib/types'
+import type { Block, Lead, Todo } from '../lib/types'
 
 /**
  * Overall suggestions generated from the user's real day — not canned
  * examples. Clashes first, then the top pending task, then what's next.
  */
-function buildSuggestions(blocks: Block[], todos: Todo[]): string[] {
+function buildSuggestions(blocks: Block[], todos: Todo[], leads: Lead[] = []): string[] {
   const out: string[] = []
   const today = todayKey()
   const tomorrow = dateKey(addDays(new Date(), 1))
@@ -53,6 +53,16 @@ function buildSuggestions(blocks: Block[], todos: Todo[]): string[] {
   )
   if (hasClash) {
     out.push('I have two things at the same time — decide which is more important for me')
+  }
+
+  const dueCallbacks = leads.filter(
+    (lead) =>
+      lead.status === 'callback' &&
+      lead.nextFollowUpDate &&
+      lead.nextFollowUpDate <= today,
+  )
+  if (dueCallbacks.length > 0) {
+    out.push('Who do I need to call back today?')
   }
 
   const pending = todos
@@ -128,7 +138,26 @@ function buildContext() {
       dueDate: todo.dueDate,
       done: Boolean(todo.doneAt),
       blockId: todo.blockId,
+      source: todo.source,
+      sourceRef: todo.sourceRef,
     })),
+    leads: [...state.leads]
+      .sort((a, b) =>
+        (a.nextFollowUpDate ?? '9999').localeCompare(b.nextFollowUpDate ?? '9999'),
+      )
+      .slice(0, 60)
+      .map((lead) => ({
+        id: lead.id,
+        businessName: lead.businessName,
+        businessType: lead.businessType,
+        phone: lead.phone,
+        area: lead.area,
+        hasWebsite: lead.hasWebsite,
+        status: lead.status,
+        nextFollowUpDate: lead.nextFollowUpDate,
+        nextFollowUpTime: lead.nextFollowUpTime,
+        followUpNote: lead.followUpNote,
+      })),
     mealTemplates: state.mealTemplates.map((meal) => ({
       id: meal.id,
       name: meal.name,
@@ -159,9 +188,10 @@ export function ChatPanel({ onClose }: { onClose: () => void }) {
   const chat = useStore((state) => state.chat)
   const blocks = useStore((state) => state.blocks)
   const todos = useStore((state) => state.todos)
+  const leads = useStore((state) => state.leads)
   const suggestions = useMemo(
-    () => buildSuggestions(blocks, todos),
-    [blocks, todos],
+    () => buildSuggestions(blocks, todos, leads),
+    [blocks, todos, leads],
   )
   const clearChat = useStore((state) => state.clearChat)
   const undo = useStore((state) => state.undo)
@@ -397,7 +427,8 @@ export function ChatPanel({ onClose }: { onClose: () => void }) {
         <div className="border-b border-edge/60 bg-cobalt/[0.06] px-4 py-2">
           <p className="text-[10px] leading-relaxed text-muted">
             Talk or type — I can create, move, delete and complete tasks,
-            blocks, meals and gym for you, and I’ll tell you out loud what I
+            blocks, meals and gym for you, manage your LeadPilot leads and
+            callbacks, and I’ll tell you out loud what I
             did.{' '}
             {showUndo ? (
               <button

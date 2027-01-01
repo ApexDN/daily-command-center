@@ -99,6 +99,19 @@ function inferActionType(action, context, reply) {
     Array.isArray(list) && id && list.some((item) => item?.id === id)
   const replyText = `${reply ?? ''} ${action.title ?? action.name ?? ''}`.toLowerCase()
 
+  if (
+    action.businessName ||
+    action.leadId ||
+    action.outcome ||
+    action.nextFollowUpDate ||
+    inList(context?.leads)
+  ) {
+    if (action.outcome) return 'log_lead_call'
+    if (action.nextFollowUpDate && id && !action.businessName) return 'schedule_lead_callback'
+    if (action.businessName && !id) return 'create_lead'
+    if (id) return 'update_lead'
+    return 'create_lead'
+  }
   if (action.splitName || (action.exercises && action.weekday != null)) {
     return 'create_workout_template'
   }
@@ -166,6 +179,18 @@ function isUsableAction(action) {
       return action.kg != null && Boolean(action.date)
     case 'set_note':
       return Boolean(action.date)
+    case 'create_lead':
+      return Boolean(action.businessName || action.title || action.name)
+    case 'update_lead':
+    case 'delete_lead':
+      return Boolean(action.id || action.leadId || action.businessName || action.title)
+    case 'log_lead_call':
+      return Boolean(action.id || action.leadId || action.businessName || action.title)
+    case 'schedule_lead_callback':
+      return Boolean(
+        (action.id || action.leadId || action.businessName || action.title) &&
+          (action.date || action.nextFollowUpDate),
+      )
     case 'clear_chat':
       return true
     default:
@@ -195,6 +220,11 @@ const ACTION_TYPES = [
   'log_weight',
   'set_note',
   'clear_chat',
+  'create_lead',
+  'update_lead',
+  'delete_lead',
+  'log_lead_call',
+  'schedule_lead_callback',
 ]
 
 function systemPrompt(context) {
@@ -236,8 +266,15 @@ function systemPrompt(context) {
     '- create_workout_template {splitName, weekday, start:"HH:mm", durationMin, exercises:[{name,sets,reps}]} | delete_workout_template {id}',
     '- toggle_meal {templateId, date} | toggle_set {templateId, date, setKey:"<exerciseId>:<setNumber>"}',
     '- log_weight {kg, date} | set_note {date, text} | clear_chat {}',
+    '- create_lead {businessName, businessType?, phone?, address?, area?, mapsUrl?, hasWebsite?: yes|no|unknown, websiteUrl?, notes?, nextFollowUpDate?, nextFollowUpTime?}',
+    '- update_lead {id (lead id from context.leads), status?: new|called|interested|callback|won|lost|no_answer|not_reachable, phone?, notes?, hasWebsite?}',
+    '- delete_lead {id}',
+    '- log_lead_call {id (lead id), outcome: called|interested|callback|won|lost|no_answer, note?, nextFollowUpDate?, nextFollowUpTime?} — use when user reports a call result, e.g. "I called Raja Stores, call back after Jan 15" -> log_lead_call with outcome "callback", nextFollowUpDate Jan 15. The app automatically creates a Meraki task + calendar block for that date labelled from LeadPilot.',
+    '- schedule_lead_callback {id (lead id), date, time?, note?} | create_lead with nextFollowUpDate also schedules the Meraki callback task automatically.',
+    '- Leads are freelance prospects tracked in the companion LeadPilot web app (same account, shared data). context.leads lists them with ids, status and nextFollowUpDate. When the user asks "who do I call back today?" answer from context.leads (nextFollowUpDate <= today, status callback) in your short spoken reply.',
+    '- Example: user says "Raja Stores said call back after Jan 15" -> return log_lead_call {id: <Raja lead id from context.leads>, outcome:"callback", nextFollowUpDate:"<Jan 15 yyyy-MM-dd>"} (add nextFollowUpTime only if said). Do NOT also create a separate create_block for it — log_lead_call/schedule creates the Meraki task itself.',
     '',
-    'Context (now / today / timezone / blocks / todos / mealTemplates / workoutTemplates / notes):',
+    'Context (now / today / timezone / blocks / todos / mealTemplates / workoutTemplates / notes / leads):',
     JSON.stringify(context ?? {}).slice(0, 12000),
   ].join('\n')
 }
@@ -505,15 +542,39 @@ function readBody(req) {
   })
 }
 
+/** LeadPilot (companion web app, same Firebase account) calls this same
+ *  endpoint for its AI drawer. Allow only LeadPilot/localhost origins. */
+function corsHeaders(req) {
+  const origin = req.headers?.origin
+  if (typeof origin !== 'string') return {}
+  const allowed =
+    /^https:\/\/leadpilot([\w-]*\.)?vercel\.app$/.test(origin) ||
+    /^http:\/\/localhost(:\d+)?$/.test(origin) ||
+    origin === 'https://meraki-six-phi.vercel.app'
+  if (!allowed) return {}
+  return {
+    'Access-Control-Allow-Origin': origin,
+    'Access-Control-Allow-Headers': 'Content-Type, Authorization',
+    'Access-Control-Allow-Methods': 'POST, OPTIONS',
+    Vary: 'Origin',
+  }
+}
+
 /** Vercel / plain-Node adapter. */
 export default async function handler(req, res) {
+  const cors = corsHeaders(req)
+  if (req.method === 'OPTIONS') {
+    res.writeHead(Object.keys(cors).length ? 204 : 403, cors)
+    res.end()
+    return
+  }
   if (req.method !== 'POST') {
-    res.writeHead(405, { 'Content-Type': 'application/json' })
+    res.writeHead(405, { 'Content-Type': 'application/json', ...cors })
     res.end(JSON.stringify({ error: 'Method not allowed. Use POST.' }))
     return
   }
   const body = await readBody(req)
   const { status, json } = await handleChatRequest(body, req.headers?.authorization)
-  res.writeHead(status, { 'Content-Type': 'application/json' })
+  res.writeHead(status, { 'Content-Type': 'application/json', ...cors })
   res.end(JSON.stringify(json))
 }
