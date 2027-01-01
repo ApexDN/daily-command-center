@@ -193,3 +193,16 @@ Notes:
 | Two devices disagree | Check both use the same Google account and show **Synced**. |
 | Reminder never arrives | Run the workflow manually, check the Actions log, confirm `remindersEnabled` and the email in Settings. |
 | Need a backup | Settings → **Export JSON**, or copy `dcc-store-v2` from localStorage while in local mode. |
+
+## LeadPilot connection (companion web app)
+
+LeadPilot (`~/Projects/leadpilot`, https://github.com/ApexDN/leadpilot,
+https://leadpilot-silk-ten.vercel.app) shares this Firebase project/account.
+It writes `users/{uid}/leads` + `leadCalls`; Meraki syncs both collections
+live. A LeadPilot callback writes a todo + block here with
+`source: "leadpilot"` / `sourceRef: <leadId>` ("from LeadPilot" badge in
+Tasks; calendar block so reminders fire). Meraki AI actions: `create_lead`,
+`update_lead`, `delete_lead`, `log_lead_call`, `schedule_lead_callback`.
+`/api/chat` allows CORS from LeadPilot Vercel origins so LeadPilot's AI
+drawer uses this same endpoint/key. Firebase authorized domains must include
+the LeadPilot production domain (already added: leadpilot-silk-ten.vercel.app).
