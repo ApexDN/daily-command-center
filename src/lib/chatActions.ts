@@ -637,12 +637,12 @@ export function executeChatActions(actions: ChatAction[]): ActionResult {
           const lowered = outcome.toLowerCase()
           const status: LeadStatus =
             leadStatusOf(outcome) ??
-            (/interest/.test(lowered)
-              ? 'interested'
-              : /won|sale|deal|convert|bought/.test(lowered)
-                ? 'won'
-                : /lost|not interested|no thanks|reject/.test(lowered)
-                  ? 'lost'
+            (/not[_ ]interested|\blost\b|no thanks|reject|declined/.test(lowered)
+              ? 'lost'
+              : /\binterest/.test(lowered)
+                ? 'interested'
+                : /\bwon\b|sale|deal|convert|bought/.test(lowered)
+                  ? 'won'
                   : /no answer|not reachable|no response/.test(lowered)
                     ? 'no_answer'
                     : /callback|call back|later/.test(lowered)
